@@ -1,0 +1,90 @@
+# 所有門檻值、路徑、同業群組集中於此：調整分析口徑只改設定，不改程式。
+# 相對路徑皆以專案根目錄為基準。
+
+paths:
+  database: data/finstat.duckdb         # 由 scripts/fetch_data.py 建立
+  outputs: outputs                      # 工具結果、報告、稽核日誌
+
+data_source:
+  base_url: https://api.finmindtrade.com/api/v4/data
+  start_date: "2016-01-01"              # 抓取起始日；資產負債表最早約 2011 年
+  timeout_seconds: 30
+  min_interval_seconds: 1.0             # 每次請求間隔，避免觸發額度限制（免費：每小時 300 次，帶 token 600 次）
+  token_env: FINMIND_TOKEN              # token 從環境變數讀取，不寫進設定檔
+
+query:
+  stock_id_pattern: '^\d{4}$'           # 台灣上市櫃公司代號
+
+peers:
+  min_peer_count: 3                     # 同業群組（含本公司）少於此數時，同業比較回報 insufficient_evidence
+  groups:
+    面板: ["2409", "3481", "6116"]       # 友達、群創、彩晶
+    背光模組: ["6176", "3718", "6120"]   # 瑞儀、中光電投控、達運
+    光學鏡頭: ["3008", "3406", "3019"]   # 大立光、玉晶光、亞光
+
+# 公司代號沿革：新代號接續舊代號的歷史財報（例如改組為投資控股公司）。
+# 分析時以新代號為準，舊代號的歷史資料會接在新代號之前。
+lineage:
+  "3718":
+    predecessor: "5371"
+    effective_date: "2026-09-03"
+    note: 中光電（5371）以 1:1 股份轉換改組為中光電投控（3718）
+
+# 紅旗評分（detect_red_flags）：門檻依設計文件第 5 節，調整門檻只改這裡。
+red_flags:
+  baseline_quarters: 8                  # 自身歷史基準：當季之前連續 8 季（不含當季）
+  turnover_basis: average               # DIO、DSO 用 average（期初期末平均餘額；決策見 docs/design.md 6.2）或 ending（期末餘額）
+  min_computable_weight: 70             # 可計算權重低於此值時不給風險等級，回傳 needs_review
+  red_light_min_level: watch            # 任一指標亮紅燈時，風險等級至少為此等級（normal 表示不調升；決策見 docs/design.md 5.4）
+  red_light_floor_exclude: [models]     # 這些指標亮紅燈不觸發保底（M／Z 在面板業長期偏低，屬產業結構；見 docs/design.md 5.4）
+  weights:                              # 合計需為 100
+    inventory: 25
+    receivables: 20
+    accruals: 20
+    other_assets: 15
+    margin_divergence: 10
+    models: 10
+  inventory:                            # 指標 1
+    yellow_sigma: 1.5
+    red_sigma: 2.5
+    peer_premium: 0.20                  # 高於同業中位數 20%（同業不足 min_peer_count 時不用）
+    red_gap_pp: 15                      # 紅燈另需：存貨 YoY − 營收 YoY ＞ 15 個百分點（5.2 d）
+  receivables:                          # 指標 2
+    yellow_gap_pp: 15
+    red_gap_pp: 30
+    yellow_sigma: 1.5
+    red_sigma: 2.5
+  accruals:                             # 指標 3（應計比率用近 4 季，5.2 a）
+    yellow_ratio: 0.05
+    yellow_quarters: 2
+    red_ratio: 0.10
+    red_quarters: 4
+    negative_cfo_quarters: 2            # 淨利為正但單季營業現金流連續為負的季數
+  other_assets:                         # 指標 4（廣義口徑，5.2 f）
+    yellow_sigma: 1.5
+    red_sigma: 2.5
+    yellow_yoy_pp: 3
+    red_yoy_pp: 5
+  margin_divergence:                    # 指標 5
+    yellow_revenue_qoq: -0.10
+    yellow_margin_pp: 2
+    red_revenue_qoq: -0.20
+    red_margin_pp: 4
+  beneish:                              # 指標 6：M ＞ red 紅燈；yellow ＜ M ≦ red 黃燈（5.2 g2）
+    yellow: -2.22
+    red: -1.78
+  altman:                               # 指標 6：Z ＜ red 紅燈；red ≦ Z ≦ yellow 黃燈
+    yellow: 2.99
+    red: 1.81
+    share_count_tolerance: 0.05         # 已發行股數與「股本 ÷ 10」差異超過 5% 時請人工確認（5.2 h）
+
+# 同業比較（analyze_peers）：只加判讀標註，不改分數（設計文件 5.6）
+peer_analysis:
+  industry_share: 0.5                   # 同業中至少此比例在同一指標也亮燈（黃燈以上）→ 產業共同因素
+  structural_window: 8                  # 長期偏離：看最近 8 季
+  structural_min_hits: 6                # 其中至少 6 季偏離同業中位數 → 結構性差異
+  relative_gap: 0.20                    # DIO、DSO、其他應收比重：高於或低於同業中位數 20%
+  margin_gap_pp: 5                      # 毛利率：與同業中位數相差 5 個百分點
+
+report:
+  author_label: 財報異常分析 Agent（草稿）

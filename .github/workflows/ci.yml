@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Test
+        run: uv run pytest --cov=finstat_agent --cov-report=term-missing
+      # 在沒有 data/ 資料庫的乾淨環境跑離線 Demo：證明不需要 token 與網路就能產出報告
+      - name: Offline demo
+        run: uv run python scripts/run_demo.py --stock 9002 --source simulated

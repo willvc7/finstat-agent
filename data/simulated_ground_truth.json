@@ -1,0 +1,196 @@
+[
+  {
+    "stock_id": "9001",
+    "name": "模擬正常",
+    "scenario": "normal",
+    "group": "模擬A（個別公司異常）",
+    "description": "正常公司：營收、毛利率、週轉天數只有隨機波動。用來確認不會誤報。",
+    "expected_red": [],
+    "peer_pattern": "none",
+    "checks": [
+      "dio 的 z 值 < 2.5",
+      "dso 的 z 值 < 2.5",
+      "other_assets_ratio 的 z 值 < 2.5",
+      "receivables_gap_pp < 15",
+      "inventory_gap_pp < 15",
+      "accrual_ratio_ttm < 0.05",
+      "cfo > 0"
+    ],
+    "seed": 101,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9002",
+    "name": "模擬塞貨",
+    "scenario": "channel_stuffing",
+    "group": "模擬A（個別公司異常）",
+    "description": "最後 2 季營收比正常高 12%，但多出的營收沒有收到現金，應收帳款週轉天數從 75 天升到 120 天。",
+    "expected_red": [
+      2
+    ],
+    "peer_pattern": "company_specific",
+    "checks": [
+      "receivables_gap_pp > 30",
+      "dso 的 z 值 > 2.5"
+    ],
+    "seed": 102,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9003",
+    "name": "模擬滯銷",
+    "scenario": "slow_inventory",
+    "group": "模擬A（個別公司異常）",
+    "description": "最後 3 季營收逐季下滑（−5%、−10%、−12%），存貨週轉天數 25 → 48 天，毛利率下滑 3 個百分點。",
+    "expected_red": [
+      1
+    ],
+    "peer_pattern": "company_specific",
+    "checks": [
+      "dio 的 z 值 > 2.5",
+      "inventory_gap_pp > 15",
+      "gross_margin_yoy_pp < 0"
+    ],
+    "seed": 103,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9004",
+    "name": "模擬盈餘品質差",
+    "scenario": "poor_earnings",
+    "group": "模擬A（個別公司異常）",
+    "description": "帳上淨利正常，但最後 4 季營業現金流逐季惡化，最後 2 季轉為負數。",
+    "expected_red": [
+      3
+    ],
+    "peer_pattern": "company_specific",
+    "checks": [
+      "cfo < 0",
+      "cfo（前 1 季） < 0",
+      "net_income > 0",
+      "net_income（前 1 季） > 0"
+    ],
+    "seed": 104,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9005",
+    "name": "模擬資金挪用",
+    "scenario": "asset_misappropriation",
+    "group": "模擬A（個別公司異常）",
+    "description": "最後 2 季資金借給關係人（其他應收款－關係人），約占總資產 4% → 8%，現金同額減少。",
+    "expected_red": [
+      4
+    ],
+    "peer_pattern": "company_specific",
+    "checks": [
+      "other_assets_ratio 的 z 值 > 2.5",
+      "other_assets_ratio_yoy_pp > 5"
+    ],
+    "seed": 105,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9006",
+    "name": "模擬毛利背離",
+    "scenario": "margin_divergence",
+    "group": "模擬A（個別公司異常）",
+    "description": "最後一季營收季減約 25%，毛利率卻上升 5 個百分點（營收大減時毛利率通常下滑，需確認成本歸屬）。",
+    "expected_red": [
+      5
+    ],
+    "peer_pattern": "company_specific",
+    "checks": [
+      "revenue_qoq < -0.2",
+      "gross_margin_qoq_pp > 4"
+    ],
+    "seed": 106,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9011",
+    "name": "模擬景氣甲",
+    "scenario": "industry_downturn",
+    "group": "模擬B（景氣下行）",
+    "description": "景氣下行：同群組 3 家一起營收下滑（−10%、−20%、−25%）、毛利率下滑、存貨週轉天數上升。自身歷史會亮紅燈，但同業比較應判讀為產業共同因素。",
+    "expected_red": [
+      1
+    ],
+    "peer_pattern": "industry_wide",
+    "checks": [
+      "dio 的 z 值 > 2.5",
+      "inventory_gap_pp > 15"
+    ],
+    "seed": 111,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9012",
+    "name": "模擬景氣乙",
+    "scenario": "industry_downturn",
+    "group": "模擬B（景氣下行）",
+    "description": "景氣下行：同群組 3 家一起營收下滑（−10%、−20%、−25%）、毛利率下滑、存貨週轉天數上升。自身歷史會亮紅燈，但同業比較應判讀為產業共同因素。",
+    "expected_red": [
+      1
+    ],
+    "peer_pattern": "industry_wide",
+    "checks": [
+      "dio 的 z 值 > 2.5",
+      "inventory_gap_pp > 15"
+    ],
+    "seed": 112,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9013",
+    "name": "模擬景氣丙",
+    "scenario": "industry_downturn",
+    "group": "模擬B（景氣下行）",
+    "description": "景氣下行：同群組 3 家一起營收下滑（−10%、−20%、−25%）、毛利率下滑、存貨週轉天數上升。自身歷史會亮紅燈，但同業比較應判讀為產業共同因素。",
+    "expected_red": [
+      1
+    ],
+    "peer_pattern": "industry_wide",
+    "checks": [
+      "dio 的 z 值 > 2.5",
+      "inventory_gap_pp > 15"
+    ],
+    "seed": 113,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9021",
+    "name": "模擬短歷史",
+    "scenario": "short_history",
+    "group": "模擬C（資料品質）",
+    "description": "只有 6 季財報（例如新上市），歷史基準不足 8 季，應回傳 needs_review。",
+    "expected_red": [],
+    "peer_pattern": "none",
+    "checks": [],
+    "seed": 121,
+    "quarters": 6,
+    "as_of": "2025-12-31"
+  },
+  {
+    "stock_id": "9022",
+    "name": "模擬缺值",
+    "scenario": "missing_core",
+    "group": "模擬C（資料品質）",
+    "description": "最新一季缺存貨科目與季末股價，相關指標應為缺值、回傳 needs_review，不可視為正常。",
+    "expected_red": [],
+    "peer_pattern": "none",
+    "checks": [],
+    "seed": 122,
+    "quarters": 20,
+    "as_of": "2025-12-31"
+  }
+]

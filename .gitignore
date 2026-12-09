@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 執行產物（工具結果、報告、稽核日誌）
+outputs/
+
+# 可由 scripts/fetch_data.py 重新抓取
+data/*.duckdb
+data/*.duckdb.wal
+
+# API token 等機密
+.env
+.env.*
+!.env.example
+
+# 工具快取與覆蓋率
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# 作業系統
+.DS_Store
+Thumbs.db
