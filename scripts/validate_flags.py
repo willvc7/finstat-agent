@@ -24,7 +24,7 @@ import pandas as pd
 
 from finstat_agent.common.config import Settings, load_settings
 from finstat_agent.peers import analyze
-from finstat_agent.red_flags import CompanyData, assess, flag_levels, load_company
+from finstat_agent.red_flags import assess, flag_levels, load_company, load_groups, select_peer_group
 from finstat_agent.simulator import SCENARIOS, build_simulated_db
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,18 +33,6 @@ INDICATOR_NAMES = {1: "存貨", 2: "應收", 3: "應計", 4: "其他應收／預
 
 def with_basis(settings: Settings, basis: str) -> Settings:
     return replace(settings, red_flags=replace(settings.red_flags, turnover_basis=basis))
-
-
-def _groups(con: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
-    return {g: list(m) for g, m in con.execute(
-        "SELECT group_name, list(stock_id ORDER BY stock_id) FROM peer_groups GROUP BY 1").fetchall()}
-
-
-def _peers_of(sid: str, groups: dict[str, list[str]], data: dict[str, CompanyData], min_peer: int):
-    for name, members in sorted(groups.items()):
-        if sid in members and len(members) >= min_peer:
-            return name, {m: data[m] for m in members if m != sid and m in data}
-    return None, {}
 
 
 def simulate(settings: Settings, seeds: int) -> dict[str, dict]:
@@ -59,12 +47,13 @@ def simulate(settings: Settings, seeds: int) -> dict[str, dict]:
             scenarios = tuple(replace(sc, seed=sc.seed * 1000 + k) for sc in SCENARIOS)
             con = duckdb.connect(":memory:")
             build_simulated_db(con, scenarios)
-            groups = _groups(con)
+            groups = load_groups(con)
             data = {sc.stock_id: load_company(con, sc.stock_id) for sc in scenarios}
             for sc in scenarios:
                 c = data[sc.stock_id]
-                group, peers = _peers_of(sc.stock_id, groups, data, s.peers.min_peer_count)
-                r = assess(c, c.wide.index.max(), s, peers, group)
+                at = c.wide.index.max()
+                g = select_peer_group(groups, data, sc.stock_id, at)
+                r = assess(c, at, s, g.peers if g else {}, g.name if g else None)
                 levels = flag_levels(r)
                 reds = {i for i, lv in levels.items() if lv == "red"}
                 st = stats[sc.stock_id]
@@ -87,13 +76,13 @@ def simulate(settings: Settings, seeds: int) -> dict[str, dict]:
 def real_history(settings: Settings, since: str) -> tuple[pd.DataFrame, list[str]]:
     with duckdb.connect(str(settings.database), read_only=True) as con:
         ids = list(settings.peers.all_stock_ids())
-        groups = _groups(con)
+        groups = load_groups(con)
         data = {sid: d for sid in ids if (d := load_company(con, sid)) is not None}
     rows = []
     for sid, c in data.items():
-        group, peers = _peers_of(sid, groups, data, settings.peers.min_peer_count)
         for at in c.wide.index[c.wide.index >= pd.Timestamp(since)]:
-            r = assess(c, at, settings, peers, group)
+            g = select_peer_group(groups, data, sid, at)
+            r = assess(c, at, settings, g.peers if g else {}, g.name if g else None)
             row = {"stock_id": sid, "name": c.name, "as_of": at.date(), "score": r["total_score"],
                    "computable": r["computable_weight"],
                    "level": r["risk_level"]["label"] if r["risk_level"] else "不評等級",

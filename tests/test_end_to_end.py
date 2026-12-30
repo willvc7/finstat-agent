@@ -84,3 +84,15 @@ def test_every_step_is_audited(sim_settings):
     log = sim_settings.logs_dir / "tool_calls.jsonl"
     entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert [e["result_id"] for e in entries] == [r["result_id"] for _, r in run.steps]
+
+
+@pytest.mark.parametrize("stock_id", ["9021", "9022"])
+def test_report_carries_every_upstream_warning(sim_settings, stock_id):
+    """9021 歷史不足、9022 缺存貨與股價：前面工具的警告都要出現在報告，草稿結果也要提醒。"""
+    run = run_pipeline(sim_settings, stock_id)
+    md = _report_text(sim_settings, run)
+    upstream = [w for name, r in run.steps if name != "draft_report" for w in r["warnings"]]
+    assert upstream and all(w in md for w in upstream)
+    assert run.ok
+    assert any("同業資料不足" in w for w in run.report["warnings"])
+    assert any("資料限制" in w for w in run.report["warnings"])

@@ -186,3 +186,62 @@ def test_report_needs_review_flags_listed(sim_settings):
     a, b, _ = _ids(sim_settings, "9022")
     md = draft_report(sim_settings, a, b)["data"]["markdown"]
     assert "不評等級" in md and "可計算權重只有 65" in md
+
+
+@pytest.mark.parametrize(
+    ("field", "func", "kwargs", "status"),
+    [
+        ("financials_result_id", query_financials, {"stock_id": "9999"}, "not_found"),
+        ("financials_result_id", query_financials, {"stock_id": "9002", "quarters": 2}, "invalid_input"),
+        ("financials_result_id", query_financials, {"stock_id": "9002", "unknown": 1}, "error"),
+        ("peers_result_id", analyze_peers, {"stock_id": "9999"}, "not_found"),
+        ("peers_result_id", analyze_peers, {"stock_id": "xx"}, "invalid_input"),
+        ("peers_result_id", analyze_peers, {"stock_id": "9002", "unknown": 1}, "error"),
+    ],
+)
+def test_report_rejects_unusable_optional_results(sim_settings, field, func, kwargs, status):
+    a, _, _ = _ids(sim_settings, "9002")
+    bad = run_tool(sim_settings, func.__name__, func, **kwargs)
+    assert bad["status"] == status
+    r = draft_report(sim_settings, a, **{field: bad["result_id"]})
+    assert r["status"] == "invalid_input"
+    assert field in r["message"] and status in r["message"] and f"重新呼叫 {func.__name__}" in r["message"]
+
+
+def test_report_accepts_company_without_peer_group(sim_settings):
+    with duckdb.connect(str(sim_settings.database)) as con:
+        con.execute("DELETE FROM peer_groups WHERE stock_id = '9002'")
+    a, b, c = _ids(sim_settings, "9002")
+    r = draft_report(sim_settings, a, b, c)
+    assert r["status"] == "ok" and "不屬於任何同業群組" in r["data"]["markdown"]
+
+
+# --- 同業群組選擇與亮燈家數（2026/12/30）------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        (["9001", "9002", "9003"], "模擬A（個別公司異常）"),  # 較小的群組，名稱排序在前
+        (["9002", "9991", "9992", "9993", "9994", "9995", "9996", "9997"], "模擬A（個別公司異常）"),  # 名單最長但都沒資料
+        (["9001", "9002", "9003", "9004", "9005", "9006", "9011"], "A群"),  # 實際有資料的家數最多
+    ],
+)
+def test_both_tools_use_the_same_peer_group(sim_settings, extra, expected):
+    with duckdb.connect(str(sim_settings.database)) as con:
+        con.executemany("INSERT INTO peer_groups VALUES ('A群', ?)", [[s] for s in extra])
+    flags, peers = detect_red_flags(sim_settings, "9002"), analyze_peers(sim_settings, "9002")
+    assert flags["data"]["peer_group_used"] == peers["data"]["group"] == expected
+    used = [s["key"] for s in flags["sources"] if s.get("purpose", "").startswith("同業")]
+    assert used == peers["data"]["peers_used"]
+
+
+def test_flag_count_excludes_peers_without_data(sim_settings):
+    with duckdb.connect(str(sim_settings.database)) as con:
+        con.execute("DELETE FROM financial_items WHERE stock_id='9001' AND item='Inventories' AND period_end='2025-12-31'")
+    a, b, _ = _ids(sim_settings, "9003")
+    peers = analyze_peers(sim_settings, "9003")
+    j = {j["no"]: j for j in peers["data"]["judgements"]}[1]
+    assert j["peer_flag_share"] == 0.25 and j["peers_insufficient"] == ["9001"]
+    assert "同業 1／4 家也亮燈，另 1 家資料不足" in peers["message"]
+    assert "（1／4，另 1 家資料不足）" in draft_report(sim_settings, a, b)["data"]["markdown"]

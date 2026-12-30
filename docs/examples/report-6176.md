@@ -4,10 +4,10 @@
 
 | 項目 | 內容 |
 |---|---|
-| 報告編號 | RPT-20261222194059-cdd2 |
+| 報告編號 | RPT-20261230192259-983f |
 | 受查公司 | 瑞儀（6176），上市、背光模組 |
 | 分析基準季 | 2026-09-30 |
-| 產生時間 | 2026-12-22 19:40:59 |
+| 產生時間 | 2026-12-30 19:22:59 |
 | 產生者 | 財報異常分析 Agent（草稿） |
 
 ## 1. 摘要
@@ -118,6 +118,6 @@
 
 | 標記 | 工具 | result_id | 產生時間 | 原始資料 |
 |---|---|---|---|---|
-| S1 | detect_red_flags | `detect_red_flags-20261222194058-cff629` | 2026-12-22T19:40:58 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31；type=database, table=analysis_items, key=3718, purpose=同業 DIO（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業 DIO（背光模組） |
-| S2 | analyze_peers | `analyze_peers-20261222194059-02510f` | 2026-12-22T19:40:59 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31；type=database, table=analysis_items, key=3718, purpose=同業（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業（背光模組） |
-| S3 | query_financials | `query_financials-20261222194059-5acb0b` | 2026-12-22T19:40:59 | type=database, table=analysis_items, key=6176, periods=2024-12-31~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31 |
+| S1 | detect_red_flags | `detect_red_flags-20261230192256-046bba` | 2026-12-30T19:22:56 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31；type=database, table=analysis_items, key=3718, purpose=同業 DIO（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業 DIO（背光模組） |
+| S2 | analyze_peers | `analyze_peers-20261230192258-4fb23f` | 2026-12-30T19:22:58 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31；type=database, table=analysis_items, key=3718, purpose=同業（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業（背光模組） |
+| S3 | query_financials | `query_financials-20261230192258-4909e4` | 2026-12-30T19:22:58 | type=database, table=analysis_items, key=6176, periods=2024-12-31~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31 |

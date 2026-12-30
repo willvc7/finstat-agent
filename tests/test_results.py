@@ -51,3 +51,4 @@ def test_run_tool_turns_exception_into_structured_error(settings):
     assert "kaboom" in r["message"]
     assert "kaboom" in r["report_message"]
     assert (settings.results_dir / f"{r['result_id']}.json").exists()
+    assert r["data"] == {} and "Traceback" not in json.dumps(r)  # 堆疊含本機路徑，只寫伺服器 log

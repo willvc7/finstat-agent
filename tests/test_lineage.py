@@ -205,3 +205,14 @@ def test_refetch_without_lineage_clears_stale_lineage_items(tmp_path):
         assert con.execute(
             "SELECT value FROM analysis_items WHERE stock_id='3718' AND item='Revenue'"
         ).fetchone()[0] == 297.44
+
+
+def test_predecessor_price_after_effective_date_is_not_used(tmp_path):
+    responses = _responses()
+    responses[("TaiwanStockPrice", "3718")] = []  # 新代號缺股價時，不可拿舊代號生效日之後的股價代替
+    with duckdb.connect(str(tmp_path / "t.duckdb")) as con:
+        fetch_all(con, FinMindClient(BASE, fetch=FakeFinMind(responses), min_interval=0), ["3718"], "2026-01-01", {},
+                  lineage=[LINK])
+        con.execute("INSERT INTO quarter_prices VALUES ('5371', '2026-09-30', '2026-09-30', 81.0, now()::TIMESTAMP, NULL)")
+        periods = con.execute("SELECT period_end FROM analysis_prices WHERE stock_id='3718'").fetchall()
+        assert periods == [(date(2026, 6, 30),)]

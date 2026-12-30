@@ -15,7 +15,6 @@ import logging
 import math
 import re
 import time
-import traceback
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -155,12 +154,11 @@ def run_tool(
     try:
         result = func(settings, **kwargs)
     except Exception as exc:  # noqa: BLE001 — 對 Agent 一律回傳結構化錯誤，不讓例外中斷對話
-        logger.exception("tool %s failed", tool)
+        logger.exception("tool %s failed", tool)  # 堆疊含本機路徑，只寫伺服器 log，不回傳給 Agent
         result = make_result(
             tool,
             "error",
             f"{tool} 執行失敗：{type(exc).__name__}: {exc}。請將此錯誤回報給使用者，不要自行推測結果。",
-            data={"traceback": traceback.format_exc(limit=3)},
             report_message=f"{tool} 執行失敗：{type(exc).__name__}: {exc}。請確認系統狀態後再試。",
         )
 

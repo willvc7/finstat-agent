@@ -42,3 +42,11 @@ def test_instructions_contain_guardrails():
 def test_instructions_list_peer_groups_from_settings():
     for group in ("面板", "背光模組", "光學鏡頭"):
         assert group in mcp.instructions
+
+
+def test_instructions_follow_pipeline_order():
+    text = mcp.instructions
+    order = ["1. detect_red_flags", "2. analyze_peers", "3. query_financials", "4. draft_report"]
+    positions = [text.index(step) for step in order]
+    assert positions == sorted(positions)
+    assert "沿用 detect_red_flags 回傳的 as_of" in text and "不要傳入" in text

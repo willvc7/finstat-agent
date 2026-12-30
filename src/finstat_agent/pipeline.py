@@ -14,9 +14,6 @@ from .common.config import Settings
 from .common.results import run_tool
 from .tools import analyze_peers, detect_red_flags, draft_report, query_financials
 
-# draft_report 可以引用的狀態：結果有內容，但 needs_review / insufficient_evidence 會在報告中如實註明
-USABLE = ("ok", "needs_review", "insufficient_evidence")
-
 
 @dataclass
 class PipelineRun:
@@ -39,7 +36,7 @@ def run_pipeline(settings: Settings, stock_id: str, as_of: str | None = None) ->
 
     flags = run_tool(settings, "detect_red_flags", detect_red_flags.detect_red_flags, stock_id=stock_id, as_of=as_of)
     run.steps.append(("detect_red_flags", flags))
-    if flags["status"] not in ("ok", "needs_review"):
+    if flags["status"] not in draft_report.ACCEPTED["red_flags_result_id"]:
         return run
     # 後續步驟固定用紅旗評分實際採用的季別，確保報告引用的是同一季
     as_of = (flags.get("data") or {}).get("as_of") or as_of
@@ -53,8 +50,8 @@ def run_pipeline(settings: Settings, stock_id: str, as_of: str | None = None) ->
     report = run_tool(
         settings, "draft_report", draft_report.draft_report,
         red_flags_result_id=flags["result_id"],
-        peers_result_id=peers["result_id"] if peers["status"] in USABLE else None,
-        financials_result_id=fin["result_id"] if fin["status"] in USABLE else None,
+        peers_result_id=peers["result_id"] if peers["status"] in draft_report.ACCEPTED["peers_result_id"] else None,
+        financials_result_id=fin["result_id"] if fin["status"] in draft_report.ACCEPTED["financials_result_id"] else None,
     )
     run.steps.append(("draft_report", report))
     return run

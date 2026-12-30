@@ -116,3 +116,8 @@ def test_server_registers_tool():
     assert tool.description and set(tool.input_schema["properties"]) == {"stock_id", "quarters", "as_of"}
     assert "禁止自行編造" in mcp.instructions and "不提供投資建議" in mcp.instructions
     assert "6176" in mcp.instructions
+
+
+@pytest.mark.parametrize("quarters", ["abc", "8", 4.9, True, None])
+def test_non_integer_quarters_is_invalid_input(sim_settings, quarters):
+    assert query_financials(sim_settings, "9001", quarters=quarters)["status"] == "invalid_input"

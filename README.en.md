@@ -92,7 +92,7 @@ Draft reports are saved in `outputs/reports/`, tool results in `outputs/results/
 | `uv run python scripts/fetch_data.py` | Fetches real filings and corrects restatements | Yes |
 | `uv run python scripts/run_demo.py --stock 6176 --source real` | Report from real filings (fetch first) | No |
 | `uv run python scripts/validate_flags.py` | Reruns validation and updates `docs/validation.md` (fetch first) | No |
-| `uv run pytest` | Runs the tests (229) | No |
+| `uv run pytest` | Runs the tests (259) | No |
 
 Set the environment variable `FINMIND_TOKEN` to raise the request quota when fetching; it is optional.
 
@@ -106,7 +106,7 @@ uv run python scripts/fetch_data.py
 
 No account or token is needed, and the first run takes about 10 minutes for the 9 companies. Questions are then answered from local data; run it again when a new quarter is published. By default it fetches the 9 companies in the settings file; to use others, see [Choosing companies](#choosing-companies). If you ask before fetching, the tools reply that the database was not found.
 
-Check the summary printed at the end. MOPS connections sometimes fail; if you see 「未做重編修正：取得……報表失敗」 (restatement not corrected, failed to get the filing), the data are usable but restatements have not been corrected yet. Run:
+Check the summary printed at the end. If it says 「保留既有資料」 (existing data kept), FinMind did not return some periods this time and the previously fetched figures were kept; fetch again later. MOPS connections sometimes fail; if you see 「未做重編修正：取得……報表失敗」 (restatement not corrected, failed to get the filing), the data are usable but restatements have not been corrected yet. Run:
 
 ```powershell
 uv run python scripts/fetch_data.py --restatement-only

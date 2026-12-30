@@ -90,7 +90,7 @@ uv run python scripts/run_demo.py
 | `uv run python scripts/fetch_data.py` | 抓取真實財報並修正追溯重編 | 是 |
 | `uv run python scripts/run_demo.py --stock 6176 --source real` | 用真實財報產生報告（需先抓取） | 否 |
 | `uv run python scripts/validate_flags.py` | 重跑驗證，更新 `docs/validation.md`（需先抓取） | 否 |
-| `uv run pytest` | 執行測試（229 項） | 否 |
+| `uv run pytest` | 執行測試（259 項） | 否 |
 
 抓取財報時可設定環境變數 `FINMIND_TOKEN` 提高請求額度，不設定也能用。
 
@@ -104,7 +104,7 @@ uv run python scripts/fetch_data.py
 
 不需要申請帳號或 token，首次抓取 9 家公司約 10 分鐘。之後提問都讀本機資料，有新一季財報時再執行一次即可。預設抓設定檔中的 9 家公司，要換成其他公司見[設定要分析的公司](#設定要分析的公司)。沒有抓取就提問，工具會回覆找不到資料庫。
 
-抓取後請看結尾的摘要。公開資訊觀測站偶爾會連線失敗，出現「未做重編修正：取得……報表失敗」時，財報仍可使用，但追溯重編尚未修正，請補跑：
+抓取後請看結尾的摘要。出現「保留既有資料」時，代表 FinMind 這次沒有回傳部分期間，系統沿用先前抓到的數字，請稍後重抓。公開資訊觀測站偶爾會連線失敗，出現「未做重編修正：取得……報表失敗」時，財報仍可使用，但追溯重編尚未修正，請補跑：
 
 ```powershell
 uv run python scripts/fetch_data.py --restatement-only

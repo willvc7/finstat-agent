@@ -90,14 +90,27 @@ class Baseline:
         }
 
 
+# FinMind 不同報表會用同一個科目代碼，但意義不同：EquityAttributableToOwnersOfParent 在損益表是
+# 「淨利歸屬於母公司業主」，在資產負債表是「歸屬於母公司業主之權益合計」。寬表必須分開命名。
+PARENT_NET_INCOME = "NetIncomeAttributableToOwnersOfParent"
+ITEM_ALIASES = {("IS", "EquityAttributableToOwnersOfParent"): PARENT_NET_INCOME}
+
+
 def load_items(con: duckdb.DuckDBPyConnection, stock_id: str) -> pd.DataFrame:
-    """取出一家公司所有單季資料，轉成「期末日 × 科目」的寬表。"""
+    """取出一家公司所有單季資料，轉成「期末日 × 科目」的寬表。
+
+    同一科目代碼出現在多張報表時，原代碼保留給資產負債表，其他報表加上前綴（例如 ``CF:AccountsPayable``），
+    避免不同意義的數字互相覆蓋；程式會用到的科目另在 ``ITEM_ALIASES`` 取有意義的名稱。
+    """
     df = con.execute(
-        "SELECT period_end, item, value FROM analysis_items WHERE stock_id = ? AND item NOT LIKE '%_per'",
-        [stock_id],
+        "SELECT period_end, statement, item, value FROM analysis_items WHERE stock_id = ?", [stock_id]
     ).df()
     if df.empty:
         return pd.DataFrame()
+    for (statement, item), alias in ITEM_ALIASES.items():
+        df.loc[(df["statement"] == statement) & (df["item"] == item), "item"] = alias
+    shared = (df.groupby("item")["statement"].transform("nunique") > 1) & (df["statement"] != "BS")
+    df.loc[shared, "item"] = df["statement"] + ":" + df["item"]
     df["period_end"] = pd.to_datetime(df["period_end"])
     wide = df.pivot_table(index="period_end", columns="item", values="value", aggfunc="last", dropna=False)
     wide = wide.sort_index()

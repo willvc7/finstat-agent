@@ -44,8 +44,9 @@ def cfg():
 
 def run(con, settings, sid, at=None):
     c = load_company(con, sid)
-    group, peers = load_peers(con, sid, settings.peers.min_peer_count)
-    return assess(c, c.wide.index.max() if at is None else pd.Timestamp(at), settings, peers, group)
+    at = c.wide.index.max() if at is None else pd.Timestamp(at)
+    group, peers = load_peers(con, sid, settings.peers.min_peer_count, at)
+    return assess(c, at, settings, peers, group)
 
 
 # --- 三值邏輯與條件 ---------------------------------------------------------
@@ -228,6 +229,7 @@ def test_altman_share_checks():
 def test_altman_flags_retained_earnings_reclassification():
     wide, prices = _model_frame()
     wide["CapitalSurplus"] = 50.0
+    wide["IncomeAfterTaxes"] = 0.0
     wide.loc[wide.index[-1], "RetainedEarnings"] = 50.0  # 保留盈餘 300 → 50
     wide.loc[wide.index[-1], "CapitalSurplus"] = 300.0  # 資本公積 50 → 300（同額轉入）
     z = altman(wide, prices, wide.index[-1], "測試", 0.05)
@@ -415,3 +417,44 @@ def test_small_peer_sample_note(sim, cfg):
     assert any("同業樣本偏少" in a for a in small["annotations"])
     large = {i["no"]: i for i in run(sim, cfg, "9003")["indicators"]}[1]  # 模擬A 共 6 家 → 同業 5 家
     assert not any("同業樣本偏少" in a for a in large["annotations"])
+
+
+# --- 第三方建議採納（2026/12/30）---------------------------------------------------
+
+
+@pytest.mark.parametrize("item", ["NetIncomeAttributableToOwnersOfParent", "IncomeAfterTaxes"])
+def test_reclass_is_undetermined_when_net_income_is_missing(item):
+    from finstat_agent.red_flags import retained_earnings_reclass
+
+    wide = _reclass_frame(CapitalStock=40.0, RetainedEarnings=360.0)
+    wide[item] = 0.0
+    assert retained_earnings_reclass(wide, wide.index[-1])  # 淨利確實為 0 → 照常判斷
+    wide.loc[wide.index[-1], item] = np.nan
+    assert retained_earnings_reclass(wide, wide.index[-1]) is None  # 缺值不可視為 0
+
+
+def test_reclass_uses_parent_net_income_not_parent_equity():
+    """損益表與資產負債表共用同一個科目代碼時，要取淨利而不是權益（達運 2021Q2 的型態）。"""
+    from finstat_agent.metrics import load_items
+    from finstat_agent.red_flags import retained_earnings_reclass
+
+    code = "EquityAttributableToOwnersOfParent"
+    rows = [
+        (pe, statement, item, value)
+        for pe, re_, cs in (("2021-03-31", -3.7, 43.1), ("2021-06-30", 2.1, 34.9))
+        for statement, item, value in (
+            ("IS", code, -2.4), ("BS", code, 105.0), ("BS", "RetainedEarnings", re_), ("BS", "CapitalSurplus", cs),
+            ("BS", "CapitalStock", 66.6), ("BS", "TotalAssets", 193.2),
+            ("BS", "AccountsPayable", 60.0), ("CF", "AccountsPayable", -4.0),
+        )
+    ]
+    for ordered in (rows, rows[::-1]):  # 結果不可取決於資料庫的列順序
+        with duckdb.connect(":memory:") as con:
+            con.execute("CREATE TABLE analysis_items (stock_id VARCHAR, period_end DATE, statement VARCHAR, item VARCHAR, value DOUBLE)")
+            con.executemany("INSERT INTO analysis_items VALUES ('6120', ?, ?, ?, ?)", ordered)
+            wide = load_items(con, "6120")
+        at = wide.index[-1]
+        assert wide.at[at, "NetIncomeAttributableToOwnersOfParent"] == -2.4 and wide.at[at, code] == 105.0
+        assert wide.at[at, "AccountsPayable"] == 60.0 and wide.at[at, "CF:AccountsPayable"] == -4.0
+        hit = retained_earnings_reclass(wide, at)
+        assert hit and hit["unexplained"] == pytest.approx(8.2)

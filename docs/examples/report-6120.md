@@ -4,10 +4,10 @@
 
 | 項目 | 內容 |
 |---|---|
-| 報告編號 | RPT-20261209095849-18d0 |
+| 報告編號 | RPT-20261230192255-3733 |
 | 受查公司 | 達運（6120），上市、背光模組 |
 | 分析基準季 | 2026-09-30 |
-| 產生時間 | 2026-12-09 09:58:49 |
+| 產生時間 | 2026-12-30 19:22:55 |
 | 產生者 | 財報異常分析 Agent（草稿） |
 
 ## 1. 摘要
@@ -154,6 +154,6 @@
 
 | 標記 | 工具 | result_id | 產生時間 | 原始資料 |
 |---|---|---|---|---|
-| S1 | detect_red_flags | `detect_red_flags-20261209095848-059d18` | 2026-12-09T09:58:48 | type=database, table=analysis_items, key=6120, periods=~2026-09-30, source_stock_ids=['6120']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 18:48:58；type=database, table=analysis_items, key=3718, purpose=同業 DIO（背光模組）；type=database, table=analysis_items, key=6176, purpose=同業 DIO（背光模組） |
-| S2 | analyze_peers | `analyze_peers-20261209095849-8b4818` | 2026-12-09T09:58:49 | type=database, table=analysis_items, key=6120, periods=~2026-09-30, source_stock_ids=['6120']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 18:48:58；type=database, table=analysis_items, key=3718, purpose=同業（背光模組）；type=database, table=analysis_items, key=6176, purpose=同業（背光模組） |
-| S3 | query_financials | `query_financials-20261209095849-220c80` | 2026-12-09T09:58:49 | type=database, table=analysis_items, key=6120, periods=2024-12-31~2026-09-30, source_stock_ids=['6120']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 18:48:58 |
+| S1 | detect_red_flags | `detect_red_flags-20261230192252-34f24b` | 2026-12-30T19:22:52 | type=database, table=analysis_items, key=6120, periods=~2026-09-30, source_stock_ids=['6120']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 18:48:58；type=database, table=analysis_items, key=3718, purpose=同業 DIO（背光模組）；type=database, table=analysis_items, key=6176, purpose=同業 DIO（背光模組） |
+| S2 | analyze_peers | `analyze_peers-20261230192254-ea2ae6` | 2026-12-30T19:22:54 | type=database, table=analysis_items, key=6120, periods=~2026-09-30, source_stock_ids=['6120']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 18:48:58；type=database, table=analysis_items, key=3718, purpose=同業（背光模組）；type=database, table=analysis_items, key=6176, purpose=同業（背光模組） |
+| S3 | query_financials | `query_financials-20261230192255-c6faeb` | 2026-12-30T19:22:55 | type=database, table=analysis_items, key=6120, periods=2024-12-31~2026-09-30, source_stock_ids=['6120']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 18:48:58 |

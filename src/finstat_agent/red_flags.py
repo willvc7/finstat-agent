@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,6 +21,7 @@ import pandas as pd
 
 from .common.config import RedFlagSettings, Settings
 from .metrics import (
+    PARENT_NET_INCOME,
     TRADE_RECEIVABLE_ITEMS,
     _col,
     _lag,
@@ -215,20 +216,49 @@ def load_company(con: duckdb.DuckDBPyConnection, stock_id: str) -> CompanyData |
     return CompanyData(stock_id, row[0] if row else stock_id, wide, prices, compute_metrics(wide, prices))
 
 
+@dataclass
+class PeerGroup:
+    name: str
+    members: list[str]
+    peers: dict[str, CompanyData]  # 群組中在分析基準季有資料的其他公司
+
+
+def load_groups(con: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
+    return {g: list(m) for g, m in con.execute(
+        "SELECT group_name, list(stock_id ORDER BY stock_id) FROM peer_groups GROUP BY 1 ORDER BY 1").fetchall()}
+
+
+def select_peer_group(
+    groups: Mapping[str, Sequence[str]], data: Mapping[str, CompanyData], stock_id: str, at: pd.Timestamp
+) -> PeerGroup | None:
+    """公司屬於多個群組時，選 at 這一季「實際有資料」的同業最多的群組；家數相同時依群組名稱排序取第一個。
+
+    detect_red_flags、analyze_peers 與驗證腳本都用這個函式，確保比較的是同一批同業。
+    """
+    candidates = [
+        PeerGroup(name, list(members), {
+            sid: data[sid] for sid in members if sid != stock_id and sid in data and at in data[sid].wide.index
+        })
+        for name, members in groups.items() if stock_id in members
+    ]
+    return min(candidates, key=lambda g: (-len(g.peers), g.name)) if candidates else None
+
+
+def load_peer_group(con: duckdb.DuckDBPyConnection, stock_id: str, at: pd.Timestamp) -> PeerGroup | None:
+    groups = {name: members for name, members in load_groups(con).items() if stock_id in members}
+    ids = sorted({sid for members in groups.values() for sid in members} - {stock_id})
+    data = {sid: d for sid in ids if (d := load_company(con, sid)) is not None}
+    return select_peer_group(groups, data, stock_id, at)
+
+
 def load_peers(
-    con: duckdb.DuckDBPyConnection, stock_id: str, min_peer_count: int
+    con: duckdb.DuckDBPyConnection, stock_id: str, min_peer_count: int, at: pd.Timestamp
 ) -> tuple[str | None, dict[str, CompanyData]]:
-    """回傳第一個達到 min_peer_count 的同業群組名稱，以及群組中其他公司的資料。"""
-    groups = con.execute(
-        "SELECT g.group_name, list(g.stock_id ORDER BY g.stock_id) FROM peer_groups g "
-        "WHERE g.group_name IN (SELECT group_name FROM peer_groups WHERE stock_id = ?) GROUP BY 1 ORDER BY 1",
-        [stock_id],
-    ).fetchall()
-    for name, members in groups:
-        if len(members) >= min_peer_count:
-            peers = {sid: d for sid in members if sid != stock_id and (d := load_company(con, sid)) is not None}
-            return name, peers
-    return (groups[0][0] if groups else None), {}
+    """回傳同業群組名稱與可比較的同業；at 這一季（含本公司）不足 min_peer_count 家時不提供同業。"""
+    group = load_peer_group(con, stock_id, at)
+    if group is None:
+        return None, {}
+    return group.name, group.peers if len(group.peers) + 1 >= min_peer_count else {}
 
 
 def _at(series: pd.Series, at: pd.Timestamp, back: int = 0) -> float | None:
@@ -296,13 +326,13 @@ def retained_earnings_reclass(wide: pd.DataFrame, at: pd.Timestamp) -> dict[str,
 
     未解釋變動 ＝ 保留盈餘變動 − 本季歸屬母公司淨利；若大部分被「資本公積 ＋ 股本」反向抵銷，視為重分類。
     先扣掉淨利，才不會把「獲利累積剛好碰上現金減資」誤判為重分類（例如瑞儀 2026Q3）。
+    沒有歸屬母公司淨利科目時，以合併本期淨利近似；當季淨利缺值時無法判斷，不視為 0。
     """
     re_ = _col(wide, "RetainedEarnings")
-    ni = _col(wide, "EquityAttributableToOwnersOfParent") if "EquityAttributableToOwnersOfParent" in wide else _col(
-        wide, "IncomeAfterTaxes", True)
+    ni = _col(wide, PARENT_NET_INCOME if PARENT_NET_INCOME in wide else "IncomeAfterTaxes")
     re1, re0 = _at(re_, at), _at(re_, at, 1)
-    ta, ni1 = _at(_col(wide, "TotalAssets"), at), _at(ni, at) or 0.0
-    if re1 is None or re0 is None or not ta:
+    ta, ni1 = _at(_col(wide, "TotalAssets"), at), _at(ni, at)
+    if re1 is None or re0 is None or ni1 is None or not ta:
         return None
     unexplained = (re1 - re0) - ni1
     d_cs = (_at(_col(wide, "CapitalSurplus", True), at) or 0.0) - (_at(_col(wide, "CapitalSurplus", True), at, 1) or 0.0)

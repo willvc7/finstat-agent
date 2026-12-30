@@ -154,3 +154,14 @@ def test_missing_core_items():
     missing = missing_core_items(wide, pd.Timestamp("2025-09-30"))
     assert "Inventories" in missing and "TotalAssets" in missing and "Revenue" not in missing
     assert missing_core_items(wide, pd.Timestamp("2025-12-31"))  # 不存在的季別：全部缺
+
+
+def test_load_items_keeps_items_that_only_resemble_per_suffix():
+    import duckdb
+
+    from finstat_agent.metrics import load_items
+
+    with duckdb.connect(":memory:") as con:
+        con.execute("CREATE TABLE analysis_items (stock_id VARCHAR, period_end DATE, statement VARCHAR, item VARCHAR, value DOUBLE)")
+        con.execute("INSERT INTO analysis_items VALUES ('9001', '2025-12-31', 'BS', 'SomeXper', 1.0)")
+        assert "SomeXper" in load_items(con, "9001").columns

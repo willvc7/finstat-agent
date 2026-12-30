@@ -90,6 +90,13 @@ def company_info(con: duckdb.DuckDBPyConnection, settings: Settings, stock_id: s
     return info
 
 
+def lineage_note(company: dict[str, Any]) -> str | None:
+    lin = company.get("lineage")
+    if not lin:
+        return None
+    return f"本公司於 {lin['effective_date']} 由 {lin['predecessor_id']} 改組而來，之前的數字取自 {lin['predecessor_id']}。"
+
+
 def sources_for(con: duckdb.DuckDBPyConnection, stock_id: str, periods: str) -> list[dict[str, Any]]:
     source_rows = con.execute(
         "SELECT DISTINCT source_stock_id FROM analysis_items WHERE stock_id = ?", [stock_id]

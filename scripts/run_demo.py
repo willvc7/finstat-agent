@@ -3,6 +3,7 @@
 用法：
     uv run python scripts/run_demo.py                               # 模擬資料，預設 9002（塞貨情境）
     uv run python scripts/run_demo.py --stock 9011                  # 模擬：景氣下行（產業共同因素）
+    uv run python scripts/run_demo.py --rebuild                     # 重新產生模擬資料庫（更新程式後使用）
     uv run python scripts/run_demo.py --stock 6176 --source real    # 真實資料（需先執行 fetch_data.py）
     uv run python scripts/run_demo.py --stock 3481 --source real --as-of 2026-06-30
 
@@ -28,10 +29,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SIM_DB = ROOT / "data" / "simulated.duckdb"
 
 
-def ensure_simulated_db(db: Path) -> None:
-    if db.is_file():
+def ensure_simulated_db(db: Path, rebuild: bool = False) -> None:
+    if db.is_file() and not rebuild:
         return
-    print(f"模擬資料庫不存在，產生中：{db}")
+    print(f"{'重新產生模擬資料庫' if db.is_file() else '模擬資料庫不存在，產生中'}：{db}")
+    db.unlink(missing_ok=True)
     db.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db)) as con:
         truth = build_simulated_db(con)
@@ -50,11 +52,14 @@ def main() -> int:
     ap.add_argument("--source", choices=("simulated", "real"), default="simulated",
                     help="simulated：模擬資料（離線、免 token）；real：data/finstat.duckdb")
     ap.add_argument("--as-of", default=None, help="分析基準季末日 YYYY-MM-DD；省略時用最新一季")
+    ap.add_argument("--rebuild", action="store_true", help="重新產生模擬資料庫，避免沿用舊版模擬資料")
     args = ap.parse_args()
+    if args.rebuild and args.source != "simulated":
+        ap.error("--rebuild 只適用於 --source simulated")
 
     settings = load_settings()
     if args.source == "simulated":
-        ensure_simulated_db(SIM_DB)
+        ensure_simulated_db(SIM_DB, args.rebuild)
         settings = replace(settings, database=SIM_DB)
     elif not settings.database.is_file():
         print(f"找不到真實資料庫 {settings.relpath(settings.database)}。\n"

@@ -29,6 +29,7 @@ from ._shared import (
     check_stock_id,
     company_info,
     company_not_found,
+    lineage_note,
     parse_as_of,
     period_not_found,
     sources_for,
@@ -104,9 +105,9 @@ def query_financials(
     stock_id = (stock_id or "").strip()
     if (error := check_stock_id(settings, TOOL, stock_id)) is not None:
         return error
-    if not MIN_QUARTERS <= int(quarters) <= MAX_QUARTERS:
+    if isinstance(quarters, bool) or not isinstance(quarters, int) or not MIN_QUARTERS <= quarters <= MAX_QUARTERS:
         return make_result(
-            TOOL, "invalid_input", f"quarters 需介於 {MIN_QUARTERS} 與 {MAX_QUARTERS} 之間（收到 {quarters}）。"
+            TOOL, "invalid_input", f"quarters 需為 {MIN_QUARTERS} 到 {MAX_QUARTERS} 的整數（收到 {quarters!r}）。"
         )
     as_of_date, error = parse_as_of(TOOL, as_of)
     if error is not None:
@@ -126,7 +127,7 @@ def query_financials(
         return period_not_found(TOOL, stock_id, str(as_of), str(wide.index.min().date()), str(wide.index.max().date()))
 
     metrics = compute_metrics(wide, prices)
-    window = [p for p in wide.index if p <= at][-int(quarters):]
+    window = [p for p in wide.index if p <= at][-quarters:]
     periods = [str(p.date()) for p in window]
 
     statements = {
@@ -160,12 +161,8 @@ def query_financials(
         warnings.append(f"{at.date()} 核心科目缺值：{', '.join(missing)}；相關比率無法計算，不可視為正常。")
     if insufficient:
         warnings.append(f"以下指標的歷史基準不足 8 季，無法判斷是否偏離自身歷史：{', '.join(insufficient)}。")
-    if "lineage" in company:
-        lin = company["lineage"]
-        warnings.append(
-            f"本公司於 {lin['effective_date']} 由 {lin['predecessor_id']} 改組而來，"
-            f"{lin['effective_date']} 之前的數字取自 {lin['predecessor_id']}。"
-        )
+    if note := lineage_note(company):
+        warnings.append(note)
     if metrics["market_cap"].get(at) is None or pd.isna(metrics["market_cap"].get(at)):
         warnings.append(f"{at.date()} 缺少季末股價或已發行股數，無法計算市值（Altman Z-Score 需要）。")
 

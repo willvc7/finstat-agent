@@ -2,7 +2,7 @@
 
 防呆（沿用 defect-agent 的設計）：
 - 只接受前面工具的 result_id，報告內容由伺服器端存檔的原始結果產生；LLM 無法竄改數字，也無法引用不存在的結果。
-- 檢查各結果是否為同一家公司、同一季；不一致時拒絕產生。
+- 檢查各結果的狀態可以引用，且為同一家公司、同一季；不符時拒絕產生。
 - 每項內容標註來源 [S1]、[S2]…，文末列出 result_id 與原始資料。
 - Agent 的補充說明獨立成段，標示「未經驗證」，並中和偽造的標題與來源標記。
 - 只產生草稿（待人員確認）；本系統沒有寄送功能。
@@ -17,6 +17,7 @@ from typing import Any
 
 from ..common.config import Settings
 from ..common.results import ResultStore, make_result
+from ..peers import peer_flag_text
 
 TOOL = "draft_report"
 HEADING = re.compile(r"^## \d+\. ")
@@ -25,7 +26,13 @@ EXPECTED_TOOL = {
     "financials_result_id": "query_financials",
     "peers_result_id": "analyze_peers",
 }
-USABLE = ("ok", "needs_review")
+USABLE = ("ok", "needs_review")  # 有完整內容，可寫進報告
+# 各欄位接受的狀態。同業不足（insufficient_evidence）也可引用：報告會註明無法判斷，但不納入判讀
+ACCEPTED = {
+    "red_flags_result_id": USABLE,
+    "financials_result_id": USABLE,
+    "peers_result_id": (*USABLE, "insufficient_evidence"),
+}
 PRIORITY_ORDER = {"最高": 0, "中": 1, "人工確認": 2, "例行": 3}
 
 
@@ -139,8 +146,8 @@ def _peer_section(r: dict[str, Any], tag: str) -> list[str]:
               "| # | 指標 | 本公司 | 同業亮燈 | 判讀 | 查核優先順序 |", "|---|---|---|---|---|---|"]
     for j in d["judgements"]:
         flagged = "、".join(names.get(s, s) for s in j["peers_flagged"]) or "無"
-        lines.append(f"| {j['no']} | {j['name']} | {j['own_level_label']} | {flagged}（{len(j['peers_flagged'])}／"
-                     f"{len(j['peer_levels'])}） | {j['judgement_label']} | {j['priority']} |")
+        lines.append(f"| {j['no']} | {j['name']} | {j['own_level_label']} | {flagged}（{peer_flag_text(j, compact=True)}） | "
+                     f"{j['judgement_label']} | {j['priority']} |")
     lines += ["", "**水準層（最近 8 季與同業中位數比較）**", "", "| 比率 | 本季 | 同業中位數 | 位置 |", "|---|---|---|---|"]
     pos = {"high": "**長期高於同業**", "low": "長期低於同業", "consistent": "與同業一致", "insufficient": "期數不足"}
     for s in d["structural"]:
@@ -173,13 +180,10 @@ def _financials_section(r: dict[str, Any], tag: str) -> list[str]:
 def _check_consistency(results: dict[str, dict[str, Any]]) -> list[str]:
     problems = []
     ids = {k: r.get("data", {}).get("company", {}).get("stock_id") for k, r in results.items()}
-    if len({v for v in ids.values() if v}) > 1:
+    if len(set(ids.values())) > 1:
         problems.append("各結果的公司代號不一致：" + "、".join(f"{k}={v}" for k, v in ids.items()))
-    dates = {k: r.get("data", {}).get("as_of") for k, r in results.items() if k != "financials_result_id"}
-    fin = results.get("financials_result_id")
-    if fin and fin.get("data", {}).get("as_of"):
-        dates["financials_result_id"] = fin["data"]["as_of"]
-    if len({v for v in dates.values() if v}) > 1:
+    dates = {k: r.get("data", {}).get("as_of") for k, r in results.items()}
+    if len(set(dates.values())) > 1:
         problems.append("各結果的分析季別不一致：" + "、".join(f"{k}={v}" for k, v in dates.items()))
     return problems
 
@@ -205,10 +209,14 @@ def draft_report(
             problems.append(f"{field}={rid}：查無此結果")
         elif result.get("tool") != EXPECTED_TOOL[field]:
             problems.append(f"{field}={rid}：此結果來自 {result.get('tool')}，應為 {EXPECTED_TOOL[field]}")
+        elif result.get("status") not in ACCEPTED[field]:
+            content = "評分" if field == "red_flags_result_id" else "內容"
+            fix = f"請修正參數後重新呼叫 {EXPECTED_TOOL[field]}"
+            if field != "red_flags_result_id":
+                fix += "，或不提供此欄位"
+            problems.append(f"{field}={rid} 的狀態為 {result.get('status')}，沒有可寫進報告的{content}，{fix}")
         else:
             loaded[field] = result
-    if not problems and loaded["red_flags_result_id"]["status"] not in USABLE:
-        problems.append(f"red_flags_result_id 的狀態為 {loaded['red_flags_result_id']['status']}，沒有可寫進報告的評分")
     if problems:
         return make_result(TOOL, "invalid_input",
                            "無法產生報告：" + "；".join(problems) + "。請使用前序工具實際回傳的 result_id，不可自行編造。",
@@ -302,6 +310,8 @@ def draft_report(
     review = list(d.get("needs_review", [])) + list(rf.get("warnings", []))
     if peers:
         review += peers.get("warnings", [])
+    if fin:
+        review += fin.get("warnings", [])
     md += ["## 8. 需人工補充的資訊（公開財報無法回答）", ""]
     md += [f"- [ ] {m}" for m in d["manual_checks"]]
     md.append("")
@@ -333,7 +343,14 @@ def draft_report(
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     report_path.write_text(content, encoding="utf-8")
 
-    warnings = [] if peers else ["報告未包含同業比較。"]
+    # status 維持 ok 代表「草稿已產生」；內容上的限制用 warnings 提醒 Agent 告知使用者
+    warnings = []
+    if not peers:
+        warnings.append("報告未包含同業比較。")
+    elif peers["status"] not in USABLE:
+        warnings.append("同業資料不足，報告無法判斷異常是產業因素或公司特有。")
+    if review:
+        warnings.append("報告的「資料限制」列有需要人工確認的事項，請一併告知使用者。")
     return make_result(
         TOOL, "ok",
         f"已產生查核規劃備忘錄草稿 {settings.relpath(report_path)}（狀態：待人員確認）。請使用者審閱後再使用；本系統不會自動寄出。",

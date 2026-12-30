@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .common.config import Settings
-from .red_flags import CompanyData, assess, load_company
+from .red_flags import CompanyData, assess, load_company, load_peer_group
 
 # 指標 → 水準層比較的財務比率（指標 3、6 沒有適合比較水準的單一比率）
 # 只有「長期高於同業」才列為結構性差異：週轉天數、其他應收比重偏低不是查核風險；
@@ -40,12 +40,19 @@ JUDGEMENTS = {  # 設計文件 5.6 判讀表
 }
 
 
-def group_members(con: duckdb.DuckDBPyConnection, stock_id: str) -> list[tuple[str, list[str]]]:
-    return [(g, list(m)) for g, m in con.execute(
-        "SELECT g.group_name, list(g.stock_id ORDER BY g.stock_id) FROM peer_groups g "
-        "WHERE g.group_name IN (SELECT group_name FROM peer_groups WHERE stock_id = ?) GROUP BY 1 ORDER BY 1",
-        [stock_id],
-    ).fetchall()]
+def peer_flag_text(judgement: dict[str, Any], compact: bool = False) -> str:
+    """同業亮燈家數。分母與判讀用的比例一致，只算可判斷的同業；資料不足的家數另外註明。
+
+    compact：表格用的精簡寫法，例如「1／2」。
+    """
+    levels = judgement["peer_levels"].values()
+    unknown = sum(1 for lv in levels if lv == "insufficient")
+    known = len(levels) - unknown
+    if not known:
+        return "同業皆資料不足"
+    count = f"{len(judgement['peers_flagged'])}／{known}"
+    text = count if compact else f"同業 {count} 家也亮燈"
+    return text + (f"，另 {unknown} 家資料不足" if unknown else "")
 
 
 def _num(v: Any) -> float | None:
@@ -122,23 +129,20 @@ def analyze(
     """回傳同業比較結果；呼叫端負責輸入檢查與公司存在檢查。"""
     company = load_company(con, stock_id)
     at = company.wide.index.max() if at is None else at
-    groups = group_members(con, stock_id)
-    if not groups:
+    selected = load_peer_group(con, stock_id, at)
+    if selected is None:
         return {"status": "no_group", "as_of": str(at.date())}
-    # 優先使用家數足夠的群組
-    group, members = max(groups, key=lambda g: len(g[1]))
-    data = {sid: d for sid in members if (d := load_company(con, sid)) is not None}
-    data[stock_id] = company
-    peers_all = [sid for sid in members if sid != stock_id]
-    peers = {sid: data[sid] for sid in peers_all if sid in data and at in data[sid].wide.index}
-    missing_peers = [sid for sid in peers_all if sid not in peers]
+    group, members, peers = selected.name, selected.members, selected.peers
+    missing_peers = [sid for sid in members if sid != stock_id and sid not in peers]
+    names = dict(con.execute(
+        "SELECT stock_id, stock_name FROM companies WHERE stock_id IN (SELECT unnest(?))", [members]).fetchall())
     base = {
         "as_of": str(at.date()),
         "group": group,
         "members": members,
         "peers_used": sorted(peers),
         "peers_missing_quarter": missing_peers,
-        "names": {sid: d.name for sid, d in data.items()},
+        "names": {sid: names.get(sid, sid) for sid in members},
     }
     if len(peers) + 1 < settings.peers.min_peer_count:
         return {**base, "status": "too_few"}
@@ -177,6 +181,7 @@ def analyze(
             "own_level_label": ind["level_label"],
             "peer_levels": peer_levels,
             "peers_flagged": flagged,
+            "peers_insufficient": sorted(set(peer_levels) - set(known)),
             "peer_flag_share": share,
             "structural_position": s["position"] if s else None,
             "judgement": key,

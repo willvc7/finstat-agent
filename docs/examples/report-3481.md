@@ -4,16 +4,16 @@
 
 | 項目 | 內容 |
 |---|---|
-| 報告編號 | RPT-20261209095848-1f86 |
+| 報告編號 | RPT-20261230192251-9825 |
 | 受查公司 | 群創（3481），上市、面板 |
 | 分析基準季 | 2026-09-30 |
-| 產生時間 | 2026-12-09 09:58:48 |
+| 產生時間 | 2026-12-30 19:22:51 |
 | 產生者 | 財報異常分析 Agent（草稿） |
 
 ## 1. 摘要
 
 - 群創（3481）2026-09-30 紅旗總分 40／100（可計算權重 100），風險等級：關注。建議：局部指標異常，以法說會資訊或同業數據做質化確認。紅燈：1. 存貨呆滯與跌價風險。黃燈：2. 應收帳款與塞貨風險；6. 綜合量化模型（Beneish M、Altman Z）。分數代表查核優先順序，不代表舞弊或錯誤的結論。 [S1]
-- 群創（3481）2026-09-30 與「面板」同業 友達（2409）、彩晶（6116） 比較。亮燈指標的判讀：指標 1 存貨呆滯與跌價風險 → 產業共同因素（同業 1／2 家也亮燈）；指標 2 應收帳款與塞貨風險 → 公司特有的異常（同業 0／2 家也亮燈）；指標 6 綜合量化模型（Beneish M、Altman Z） → 產業共同因素（同業 1／2 家也亮燈）。長期高於同業（列入人工確認）：存貨週轉天數 DIO長期高於同業（8／8 季）；其他應收款＋預付款項＋其他流動資產占總資產比重長期高於同業（6／8 季）；毛利率長期高於同業（8／8 季）。同業只有 2 家，判讀容易受單一公司影響。同業比較只加判讀標註，不改變紅旗分數。 [S2]
+- 群創（3481）2026-09-30 與「面板」同業 友達（2409）、彩晶（6116） 比較。亮燈指標的判讀：指標 1 存貨呆滯與跌價風險 → 產業共同因素（同業 1／2 家也亮燈）；指標 2 應收帳款與塞貨風險 → 公司特有的異常（同業 0／2 家也亮燈）；指標 6 綜合量化模型（Beneish M、Altman Z） → 產業共同因素（同業 1／1 家也亮燈，另 1 家資料不足）。長期高於同業（列入人工確認）：存貨週轉天數 DIO長期高於同業（8／8 季）；其他應收款＋預付款項＋其他流動資產占總資產比重長期高於同業（6／8 季）；毛利率長期高於同業（8／8 季）。同業只有 2 家，判讀容易受單一公司影響。同業比較只加判讀標註，不改變紅旗分數。 [S2]
 
 ## 2. 紅旗評分（與自身歷史比較）
 
@@ -87,7 +87,7 @@
 | 3 | 獲利與現金流背離 | 正常 | 無（0／2） | 正常 | 例行 |
 | 4 | 其他應收與預付比重異常 | 正常 | 無（0／2） | 結構性差異 | 中 |
 | 5 | 毛利率與營收背離 | 正常 | 無（0／2） | 正常 | 例行 |
-| 6 | 綜合量化模型（Beneish M、Altman Z） | 黃燈 | 友達（1／2） | 產業共同因素 | 中 |
+| 6 | 綜合量化模型（Beneish M、Altman Z） | 黃燈 | 友達（1／1，另 1 家資料不足） | 產業共同因素 | 中 |
 
 **水準層（最近 8 季與同業中位數比較）**
 
@@ -160,6 +160,6 @@
 
 | 標記 | 工具 | result_id | 產生時間 | 原始資料 |
 |---|---|---|---|---|
-| S1 | detect_red_flags | `detect_red_flags-20261209095848-957027` | 2026-12-09T09:58:48 | type=database, table=analysis_items, key=3481, periods=~2026-09-30, source_stock_ids=['3481']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=database, table=analysis_items, key=2409, purpose=同業 DIO（面板）；type=database, table=analysis_items, key=6116, purpose=同業 DIO（面板） |
-| S2 | analyze_peers | `analyze_peers-20261209095848-837d9e` | 2026-12-09T09:58:48 | type=database, table=analysis_items, key=3481, periods=~2026-09-30, source_stock_ids=['3481']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=database, table=analysis_items, key=2409, purpose=同業（面板）；type=database, table=analysis_items, key=6116, purpose=同業（面板） |
-| S3 | query_financials | `query_financials-20261209095848-7e320a` | 2026-12-09T09:58:48 | type=database, table=analysis_items, key=3481, periods=2024-12-31~2026-09-30, source_stock_ids=['3481']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07 |
+| S1 | detect_red_flags | `detect_red_flags-20261230192250-c56aed` | 2026-12-30T19:22:50 | type=database, table=analysis_items, key=3481, periods=~2026-09-30, source_stock_ids=['3481']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=database, table=analysis_items, key=2409, purpose=同業 DIO（面板）；type=database, table=analysis_items, key=6116, purpose=同業 DIO（面板） |
+| S2 | analyze_peers | `analyze_peers-20261230192251-fea75b` | 2026-12-30T19:22:51 | type=database, table=analysis_items, key=3481, periods=~2026-09-30, source_stock_ids=['3481']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=database, table=analysis_items, key=2409, purpose=同業（面板）；type=database, table=analysis_items, key=6116, purpose=同業（面板） |
+| S3 | query_financials | `query_financials-20261230192251-70e116` | 2026-12-30T19:22:51 | type=database, table=analysis_items, key=3481, periods=2024-12-31~2026-09-30, source_stock_ids=['3481']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07 |

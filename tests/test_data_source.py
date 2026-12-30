@@ -438,3 +438,82 @@ def test_pandas_frames_roundtrip_dates(tmp_path):
         assert types["period_end"] == "DATE"
         df = con.execute("SELECT * FROM financial_items WHERE period_end >= DATE '2025-04-01'").df()
         assert isinstance(df, pd.DataFrame) and set(df["period_end"].astype(str)) == {"2025-06-30"}
+
+
+# ---------------------------------------------------------------------------
+# API 回傳空資料或部分資料時，不可清掉既有歷史（2026/12/30）
+# ---------------------------------------------------------------------------
+
+
+def _fetch(con, responses):
+    summaries, _ = fetch_all(con, FinMindClient(BASE, fetch=FakeFinMind(responses), min_interval=0),
+                             ["6176"], "2025-01-01", {})
+    return summaries[0]
+
+
+def _snapshot(con):
+    items = con.execute("SELECT period_end, statement, item, value FROM financial_items ORDER BY ALL").fetchall()
+    prices = con.execute("SELECT period_end, close, shares_issued FROM quarter_prices ORDER BY ALL").fetchall()
+    return items, prices
+
+
+def test_empty_responses_keep_history_and_say_so(tmp_path):
+    with _db(tmp_path) as con:
+        _fetch(con, _responses())
+        before = _snapshot(con)
+        s = _fetch(con, {("TaiwanStockInfo", None): _responses()[("TaiwanStockInfo", None)]})
+        assert _snapshot(con) == before
+        assert sum("保留既有資料" in i for i in s.issues) == 4  # 三張報表＋股價
+        assert con.execute("SELECT count(*) FROM fetch_log WHERE status='empty' AND message LIKE '%保留既有資料%'").fetchone()[0] == 4
+
+
+def test_failed_statements_do_not_clear_prices(tmp_path):
+    responses = _responses()
+    for dataset in ("TaiwanStockFinancialStatements", "TaiwanStockBalanceSheet", "TaiwanStockCashFlowsStatement"):
+        responses[(dataset, "6176")] = urllib.error.URLError("timeout")
+    with _db(tmp_path) as con:
+        _fetch(con, _responses())
+        before = _snapshot(con)
+        assert not _fetch(con, responses).ok
+        assert _snapshot(con) == before
+
+
+def test_partial_response_only_replaces_returned_periods(tmp_path):
+    responses = _responses()
+    responses[("TaiwanStockFinancialStatements", "6176")] = [item("6176", "2025-06-30", "Revenue", 5.0)]
+    with _db(tmp_path) as con:
+        _fetch(con, _responses())
+        s = _fetch(con, responses)
+        revenue = con.execute("SELECT value FROM financial_items WHERE item='Revenue' ORDER BY period_end").fetchall()
+        assert revenue == [(12_028_618_000,), (5.0,)]
+        assert any("2025-03-31" in i and "保留既有" in i for i in s.issues)
+
+
+def test_partial_cash_flow_uses_stored_ytd_of_missing_quarter(tmp_path):
+    """只回傳第 2 季時，用資料庫既有的第 1 季累計數拆單季，不可把原本正確的單季值蓋成空值。"""
+    responses = _responses()
+    code = "CashFlowsFromOperatingActivities"
+    responses[("TaiwanStockCashFlowsStatement", "6176")] = [item("6176", "2025-06-30", code, 4_000_000_000)]
+    with _db(tmp_path) as con:
+        _fetch(con, _responses())
+        s = _fetch(con, responses)
+        rows = con.execute("SELECT value, value_ytd FROM financial_items WHERE item=? ORDER BY period_end", [code]).fetchall()
+        assert rows == [(2_662_119_000, 2_662_119_000), (4_000_000_000 - 2_662_119_000, 4_000_000_000)]
+        assert not any("無法拆出單季值" in i for i in s.issues)
+
+
+def test_missing_shares_response_keeps_known_shares(tmp_path):
+    responses = _responses()
+    responses[("TaiwanStockShareholding", "6176")] = urllib.error.URLError("timeout")
+    responses[("TaiwanStockPrice", "6176")] = [_px("2025-03-31", 121.0), _px("2025-06-30", 110.0)]
+    with _db(tmp_path) as con:
+        _fetch(con, _responses())
+        assert not _fetch(con, responses).ok
+        rows = con.execute("SELECT close, shares_issued FROM quarter_prices ORDER BY period_end").fetchall()
+        assert rows == [(121.0, 348_770_447), (110.0, 348_770_447)]
+
+
+def test_complete_refetch_has_no_retention_message(tmp_path):
+    with _db(tmp_path) as con:
+        _fetch(con, _responses())
+        assert not any("保留既有" in i for i in _fetch(con, _responses()).issues)

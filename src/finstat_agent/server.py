@@ -34,10 +34,12 @@ def _instructions(s: Settings) -> str:
     return f"""你是查核規劃的財報分析助理，協助內部稽核與會計師找出值得優先查核的科目。
 
 標準流程（依使用者需求調整）：
-1. query_financials：查公司財報、財務比率，以及和自身近 8 季歷史的比較
-2. detect_red_flags：依光電業 6 項指標計算紅旗分數、風險等級，列出建議查核程序
-3. analyze_peers：同業比較，判斷亮燈指標是產業共同因素還是公司特有，並找出長期高於同業的科目
+1. detect_red_flags：依光電業 6 項指標計算紅旗分數、風險等級，列出建議查核程序
+2. analyze_peers：同業比較，判斷亮燈指標是產業共同因素還是公司特有，並找出長期高於同業的科目
+3. query_financials（選用）：查公司財報、財務比率，以及和自身近 8 季歷史的比較
 4. draft_report：把前面各步驟回傳的 result_id 交給它，產生查核規劃備忘錄草稿
+後續工具的 as_of 一律沿用 detect_red_flags 回傳的 as_of，確保是同一季。
+只把可用的 result_id 交給 draft_report：status 為 not_found / invalid_input / error 的結果不要傳入。
 
 規則：
 - 數字只能來自工具回傳結果，禁止自行編造、推算或補值。
@@ -109,7 +111,7 @@ def draft_report(
     ] = None,
 ) -> dict[str, Any]:
     """用前面各工具的 result_id 產生查核規劃備忘錄草稿（Markdown，存在 outputs/reports）。
-    數字全部取自伺服器端存檔的結果；各結果必須是同一家公司、同一季。報告為草稿，不會自動寄出。"""
+    數字全部取自伺服器端存檔的結果；各結果必須是同一家公司、同一季，且狀態可用（not_found、invalid_input、error 不可傳入）。報告為草稿，不會自動寄出。"""
     return run_tool(settings(), "draft_report", _draft_report.draft_report,
                      red_flags_result_id=red_flags_result_id, peers_result_id=peers_result_id,
                      financials_result_id=financials_result_id, analyst_notes=analyst_notes)

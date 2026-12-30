@@ -15,7 +15,7 @@ import pandas as pd
 from ..common.config import Settings
 from ..common.db import connect
 from ..common.results import make_result
-from ..peers import analyze
+from ..peers import analyze, peer_flag_text
 from ._shared import check_stock_id, company_info, company_not_found, parse_as_of, period_not_found, sources_for
 
 TOOL = "analyze_peers"
@@ -74,7 +74,7 @@ def analyze_peers(settings: Settings, stock_id: str, as_of: str | None = None) -
              f"{'、'.join(f'{names[s]}（{s}）' for s in r['peers_used'])} 比較。"]
     if flagged:
         parts.append("亮燈指標的判讀：" + "；".join(
-            f"指標 {j['no']} {j['name']} → {j['judgement_label']}（同業 {len(j['peers_flagged'])}／{len(j['peer_levels'])} 家也亮燈）"
+            f"指標 {j['no']} {j['name']} → {j['judgement_label']}（{peer_flag_text(j)}）"
             for j in flagged) + "。")
     else:
         parts.append("本公司沒有亮燈的指標。")

@@ -9,7 +9,8 @@
     單季 = 本期累計 − 同年度上一季累計；第 1 季直接採用累計值。
     同年度上一季缺資料時，該季單季值記為 NULL，不猜測。
 - 一次抓取以「整年」為單位（起始日調整到該年 1 月 1 日），確保累計數拆分有第 1 季可用。
-- 重抓時以最新抓取的數字取代舊資料（處理財報重編），並記錄抓取時間。
+- 重抓時以最新抓取的數字取代舊資料（處理財報重編），並記錄抓取時間；
+  只取代本次有回傳的期間，API 回傳空資料或漏掉部分期間時保留既有資料。
 - 公司代號沿革（例如改組為投資控股公司）：原始資料按各自代號保存在 financial_items；
   另建 lineage_items，把舊代號的歷史接在新代號之前。MCP 工具一律讀 analysis_items 檢視表。
   新代號第一份財報的損益表是**年度累計數**（FinMind 沒有同代號的前幾季可拆），
@@ -139,7 +140,8 @@ UNION ALL
 SELECT l.successor_id, q.period_end, q.trade_date, q.close, q.shares_issued, q.stock_id
 FROM stock_lineage l
 JOIN quarter_prices q ON q.stock_id = l.predecessor_id
-WHERE q.period_end NOT IN (SELECT period_end FROM quarter_prices WHERE stock_id = l.successor_id);
+WHERE q.period_end < l.effective_date
+  AND q.period_end NOT IN (SELECT period_end FROM quarter_prices WHERE stock_id = l.successor_id);
 """
 
 NON_ADDITIVE_ITEMS = {"EPS"}  # 每股盈餘不能用加減拆單季
@@ -602,29 +604,33 @@ def replace_statement(
     stock_id: str,
     statement: str,
     df: pd.DataFrame,
-    since: date,
     fetched_at: datetime,
 ) -> int:
-    """以本次抓取結果取代 ``since`` 之後的同一張報表（處理重編：以最新版本為準）。"""
+    """以本次抓取結果取代同一張報表的相同期間（處理重編：以最新版本為準）。
+
+    只刪除本次有回傳的期間：API 可能暫時回傳空資料或漏掉部分期間，不能因此清掉既有歷史。
+    """
+    if df.empty:
+        return 0
     data = df.copy()
     if "value_ytd" not in data.columns:
         data["value_ytd"] = np.nan
     data["fetched_at"] = fetched_at
     con.execute("BEGIN TRANSACTION")
     try:
-        con.execute(
-            "DELETE FROM financial_items WHERE stock_id = ? AND statement = ? AND period_end >= ?",
-            [stock_id, statement, since],
-        )
-        if not data.empty:
-            con.register("_items", data)
-            try:
-                con.execute(
-                    "INSERT INTO financial_items SELECT stock_id, CAST(period_end AS DATE), statement, item, "
-                    "item_name, value, value_ytd, fetched_at FROM _items"
-                )
-            finally:
-                con.unregister("_items")
+        con.register("_items", data)
+        try:
+            con.execute(
+                "DELETE FROM financial_items WHERE stock_id = ? AND statement = ? "
+                "AND period_end IN (SELECT CAST(period_end AS DATE) FROM _items)",
+                [stock_id, statement],
+            )
+            con.execute(
+                "INSERT INTO financial_items SELECT stock_id, CAST(period_end AS DATE), statement, item, "
+                "item_name, value, value_ytd, fetched_at FROM _items"
+            )
+        finally:
+            con.unregister("_items")
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")
@@ -632,25 +638,39 @@ def replace_statement(
     return len(data)
 
 
-def replace_prices(
-    con: duckdb.DuckDBPyConnection, stock_id: str, df: pd.DataFrame, since: date, fetched_at: datetime
-) -> int:
+def replace_prices(con: duckdb.DuckDBPyConnection, stock_id: str, df: pd.DataFrame, fetched_at: datetime) -> int:
+    """以本次抓取結果取代相同期間的季末股價；沒有回傳的期間保留。
+
+    股價與已發行股數來自不同 API：這次沒取到股數的期間沿用既有股數，不以空值覆蓋。
+    """
+    if df.empty:
+        return 0
     data = df.assign(fetched_at=fetched_at)
     if "shares_issued" not in data.columns:
         data["shares_issued"] = np.nan
+    known = dict(
+        con.execute(
+            "SELECT period_end, shares_issued FROM quarter_prices WHERE stock_id = ? AND shares_issued IS NOT NULL",
+            [stock_id],
+        ).fetchall()
+    )
+    data["shares_issued"] = data["shares_issued"].astype("float64").fillna(data["period_end"].map(known).astype("float64"))
     con.execute("BEGIN TRANSACTION")
     try:
-        con.execute("DELETE FROM quarter_prices WHERE stock_id = ? AND period_end >= ?", [stock_id, since])
-        if not data.empty:
-            con.register("_prices", data)
-            try:
-                con.execute(
-                    "INSERT INTO quarter_prices (stock_id, period_end, trade_date, close, fetched_at, shares_issued) "
-                    "SELECT stock_id, CAST(period_end AS DATE), CAST(trade_date AS DATE), close, fetched_at, "
-                    "shares_issued FROM _prices"
-                )
-            finally:
-                con.unregister("_prices")
+        con.register("_prices", data)
+        try:
+            con.execute(
+                "DELETE FROM quarter_prices WHERE stock_id = ? "
+                "AND period_end IN (SELECT CAST(period_end AS DATE) FROM _prices)",
+                [stock_id],
+            )
+            con.execute(
+                "INSERT INTO quarter_prices (stock_id, period_end, trade_date, close, fetched_at, shares_issued) "
+                "SELECT stock_id, CAST(period_end AS DATE), CAST(trade_date AS DATE), close, fetched_at, "
+                "shares_issued FROM _prices"
+            )
+        finally:
+            con.unregister("_prices")
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")
@@ -671,6 +691,27 @@ def log_fetch(
         "INSERT INTO fetch_log VALUES (?, ?, ?, ?, ?, ?)",
         [fetched_at, stock_id, dataset, status, rows, message],
     )
+
+
+def _stored_ytd(con: duckdb.DuckDBPyConnection, stock_id: str, since: date) -> pd.DataFrame:
+    """資料庫既有的現金流量表年度累計數，欄位與 statement_frame 相同。"""
+    df = con.execute(
+        "SELECT stock_id, period_end, statement, item, item_name, value_ytd AS value FROM financial_items "
+        "WHERE stock_id = ? AND statement = 'CF' AND period_end >= ?",
+        [stock_id, since],
+    ).df()
+    df["period_end"] = pd.to_datetime(df["period_end"]).dt.date
+    return df
+
+
+def _stored_periods(con: duckdb.DuckDBPyConnection, stock_id: str, statement: str, since: date) -> set[date]:
+    return {
+        r[0]
+        for r in con.execute(
+            "SELECT DISTINCT period_end FROM financial_items WHERE stock_id = ? AND statement = ? AND period_end >= ?",
+            [stock_id, statement, since],
+        ).fetchall()
+    }
 
 
 @dataclass
@@ -705,13 +746,23 @@ def fetch_and_store_company(
             rows = client.get(dataset, data_id=stock_id, start_date=start)
             df = statement_frame(rows, statement)
             if statement == "CF":
-                df = decumulate_ytd(df)
+                # 本次漏掉的季別以資料庫既有的累計數補上，才不會讓下一季拆不出單季值
+                returned = set(df["period_end"])
+                stored = _stored_ytd(con, stock_id, since)
+                stored = stored[~stored["period_end"].isin(returned)]
+                df = decumulate_ytd(pd.concat([df, stored], ignore_index=True) if not (df.empty or stored.empty) else df)
+                df = df[df["period_end"].isin(returned)].reset_index(drop=True)
                 missing = int(df["value"].isna().sum() - df["value_ytd"].isna().sum())
                 if missing:
                     summary.issues.append(f"現金流量表有 {missing} 筆因同年度上一季缺資料，無法拆出單季值（記為 NULL）")
             if statement == "BS":
                 summary.issues.extend(balance_sheet_issues(df))
-            n = replace_statement(con, stock_id, statement, df, since, fetched_at)
+            kept = sorted(_stored_periods(con, stock_id, statement, since) - set(df["period_end"]))
+            note = None
+            if kept:
+                note = f"{dataset} 本次未回傳 {kept[0]} ~ {kept[-1]} 共 {len(kept)} 期，保留既有資料，請稍後重抓確認"
+                summary.issues.append(note)
+            n = replace_statement(con, stock_id, statement, df, fetched_at)
             summary.rows[statement] = n
             if n:
                 pes = sorted(set(df["period_end"]))
@@ -719,7 +770,7 @@ def fetch_and_store_company(
                 summary.periods[statement] = (str(pes[0]), str(pes[-1]))
             else:
                 summary.periods[statement] = None
-            log_fetch(con, fetched_at, stock_id, dataset, "ok" if n else "empty", n)
+            log_fetch(con, fetched_at, stock_id, dataset, "ok" if n else "empty", n, note)
         except (FinMindError, ValueError) as exc:
             summary.errors.append(f"{dataset}：{exc}")
             log_fetch(con, fetched_at, stock_id, dataset, "error", 0, str(exc))
@@ -740,9 +791,15 @@ def fetch_and_store_company(
         except (FinMindError, ValueError) as exc:
             summary.errors.append(f"{SHARES_DATASET}：{exc}")
             log_fetch(con, fetched_at, stock_id, SHARES_DATASET, "error", 0, str(exc))
-        n = replace_prices(con, stock_id, prices, since, fetched_at)
+        n = replace_prices(con, stock_id, prices, fetched_at)
         summary.rows["PRICE"] = n
-        log_fetch(con, fetched_at, stock_id, PRICE_DATASET, "ok" if n else "empty", n)
+        note = None
+        if not n:
+            stored = con.execute("SELECT count(*) FROM quarter_prices WHERE stock_id = ?", [stock_id]).fetchone()[0]
+            if stored:
+                note = f"{PRICE_DATASET} 本次沒有可用的季末股價，保留既有資料（{stored} 期）"
+                summary.issues.append(note)
+        log_fetch(con, fetched_at, stock_id, PRICE_DATASET, "ok" if n else "empty", n, note)
     except (FinMindError, ValueError) as exc:
         summary.errors.append(f"{PRICE_DATASET}：{exc}")
         log_fetch(con, fetched_at, stock_id, PRICE_DATASET, "error", 0, str(exc))

@@ -20,6 +20,7 @@ from ._shared import (
     check_stock_id,
     company_info,
     company_not_found,
+    lineage_note,
     parse_as_of,
     period_not_found,
     sources_for,
@@ -67,7 +68,7 @@ def detect_red_flags(settings: Settings, stock_id: str, as_of: str | None = None
         if at not in company.wide.index:
             idx = company.wide.index
             return period_not_found(TOOL, stock_id, str(as_of), str(idx.min().date()), str(idx.max().date()))
-        group, peers = load_peers(con, stock_id, settings.peers.min_peer_count)
+        group, peers = load_peers(con, stock_id, settings.peers.min_peer_count, at)
         info = company_info(con, settings, stock_id)
         sources = sources_for(con, stock_id, f"~{at.date()}")
         for sid in peers:
@@ -75,9 +76,8 @@ def detect_red_flags(settings: Settings, stock_id: str, as_of: str | None = None
 
     r = assess(company, at, settings, peers, group)
     warnings = list(r["needs_review"])
-    if "lineage" in info:
-        lin = info["lineage"]
-        warnings.append(f"本公司於 {lin['effective_date']} 由 {lin['predecessor_id']} 改組而來，之前的數字取自 {lin['predecessor_id']}。")
+    if note := lineage_note(info):
+        warnings.append(note)
     if r["computable_weight"] == 0:
         status = "insufficient_evidence"
     elif r["needs_review"]:
