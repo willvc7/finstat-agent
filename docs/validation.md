@@ -1,6 +1,6 @@
 # 紅旗評分驗證報告
 
-> 由 `scripts/validate_flags.py` 產生（2026-12-22）。門檻見 `config/settings.yaml` 的 `red_flags`；目前 DIO／DSO 口徑：**average**；任一紅燈時等級至少為：**watch**（不含：models）。
+> 由 `scripts/validate_flags.py` 產生（2026-12-30）。門檻見 `config/settings.yaml` 的 `red_flags`；目前 DIO／DSO 口徑：**average**；任一紅燈時等級至少為：**watch**（不含：models）。
 
 ## 1. 模擬資料（30 組亂數種子 × 11 家）
 

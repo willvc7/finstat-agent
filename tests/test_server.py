@@ -35,7 +35,8 @@ def test_draft_report_only_takes_result_ids():
 
 def test_instructions_contain_guardrails():
     text = mcp.instructions
-    for rule in ("禁止自行編造", "不代表舞弊", "不可說「這家公司作假帳」", "不提供投資建議", "沒有寄送功能"):
+    for rule in ("禁止自行編造", "不代表舞弊", "不可說「這家公司作假帳」", "不提供投資建議", "沒有寄送功能",
+                 "只要有 warnings 就要一併告知使用者"):
         assert rule in text, rule
 
 

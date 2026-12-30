@@ -283,7 +283,7 @@ status 定義和防呆原則與 defect-agent 相同。
 | 2 | API 回傳空資料時刪掉既有歷史 | ✅ 採納並擴大 | 只取代本次有回傳的期間，未回傳的保留並在摘要提醒；股數 API 失敗時沿用既有股數 |
 | 3 | `draft_report` 收到不可用的結果會 `KeyError` | ✅ 採納 | 逐欄位檢查狀態，回傳 `invalid_input` 並說明要重新呼叫哪個工具；同業的 `insufficient_evidence` 仍可引用 |
 | 4 | 報告漏掉財報查詢的警告 | ✅ 採納 | 列入「資料限制」，並在工具回傳提醒 |
-| 5 | 同業不可用時 `draft_report` 應回傳 `needs_review` | ❌ 不採納 | status `ok` 代表草稿已產生；內容限制改用 `warnings` 表達 |
+| 5 | 同業不可用時 `draft_report` 應回傳 `needs_review` | ❌ 不採納 | status `ok` 代表草稿已產生；內容限制改用 `warnings` 表達，MCP instructions 要求不論 status 都要轉達 `warnings` |
 | 6 | 紅旗評分與同業比較可能選到不同群組 | ✅ 採納 | 共用 `select_peer_group`：選該季實際有資料的同業最多的群組，家數相同時依名稱排序 |
 | 7 | 同業亮燈家數的分母含資料不足的公司 | ✅ 採納 | 分母與判讀一致，另註明資料不足家數（群創、友達 2026Q3 指標 6 由 1／2 更正為 1／1，判讀不變） |
 | 8 | 母公司淨利缺值被當成 0 | ✅ 採納 | 缺值時不判斷 |

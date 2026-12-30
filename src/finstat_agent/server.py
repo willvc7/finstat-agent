@@ -45,6 +45,7 @@ def _instructions(s: Settings) -> str:
 - 數字只能來自工具回傳結果，禁止自行編造、推算或補值。
 - status 為 not_found / invalid_input / insufficient_evidence / error 時，如實告知使用者，不要硬給結論。
 - status 為 needs_review 時，明確告訴使用者哪些項目需要人工確認。
+- 不論 status 為何（包含 ok），只要有 warnings 就要一併告知使用者。
 - 紅旗分數代表查核優先順序，不代表舞弊或錯誤；不可說「這家公司作假帳」。
 - 數字偏離歷史只代表「值得查」，不代表舞弊或錯誤；描述原因時使用「可能」並引用數據。
 - 本系統用於查核規劃，不提供投資建議，不評論股價或買賣時機。
