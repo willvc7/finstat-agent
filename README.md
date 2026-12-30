@@ -22,7 +22,7 @@
 | **使用者** | 會計師事務所查核團隊、企業內部稽核、財務主管、授信審查 |
 | **做法** | 4 個 MCP 工具（tools）：財報查詢、紅旗評分、同業比較、報告草稿。確定性的計算交給程式，LLM 只負責理解意圖與彙整 |
 | **產出** | 高風險科目、同業判讀、建議查核程序、需人工補充的資訊的 Markdown 草稿；每個數字都有來源與 `result_id` |
-| **驗證** | 193 項自動化測試（覆蓋率 95%）；模擬資料 30 組亂數種子 × 11 種情境；真實資料 9 家 × 32 季 ＝ 288 個公司季回測 |
+| **驗證** | 229 項自動化測試（覆蓋率 94%）；模擬資料 30 組亂數種子 × 11 種情境；真實資料 9 家 × 32 季 ＝ 288 個公司季回測 |
 | **不做** | 投資建議、選股、舞弊判斷。分數代表查核優先順序，報告固定為草稿，須經人員確認 |
 
 ## 為什麼這樣設計
@@ -72,13 +72,13 @@ flowchart LR
 
 | 項目 | 結果 |
 |---|---|
-| 自動化測試 | 193 項通過，覆蓋率 95%（含 MCP Server 與端到端測試） |
+| 自動化測試 | 229 項通過，覆蓋率 94%（含 MCP Server、端到端與追溯重編修正測試） |
 | 模擬資料：埋入異常的偵測率（30 組種子） | 8 種異常情境中 7 種 100%；毛利率背離 87%（埋入幅度只比門檻高 1 個百分點，未達紅燈的 4 組降為黃燈，沒有漏報） |
 | 模擬資料：正常公司誤報 | 任一紅燈 3%（30 次中 1 次）、任一黃燈 7% |
 | 模擬資料：同業判讀正確率 | 100%（個別公司異常判為公司特有；景氣下行判為產業共同） |
 | 模擬資料：資料不足情境 | 短歷史、缺值情境在 30 組種子中都沒有亮紅燈；缺值的指標不計分，不會因資料不足而給出紅燈結論 |
 | 真實資料回測 | 9 家公司 2018Q4～2026Q3 每季重算，共 288 個公司季；各指標觸發比例與 Beneish／Altman 分布見 validation.md |
-| 資料抽樣核對 | 第一批（第 4 季推算、中光電投控接續資料）與觀測站一致；第二批核對中，見 [docs/data-check.md](docs/data-check.md) |
+| 資料抽樣核對 | 第一批（第 4 季推算、中光電投控接續資料）與觀測站一致；第二批（瑞儀 11 項）10 項一致，抓到 1 項追溯重編造成的第 4 季失真，已加入修正機制；第 16～18 項市值已補上證交所收盤價與公開資訊觀測站股本核對（2026/12/30 以公開資訊觀測站 API 重新覆核一致，見 [docs/data-check.md](docs/data-check.md)） |
 
 ### 真實資料 vs 模擬資料
 
@@ -98,7 +98,8 @@ uv sync                                   # 安裝套件
 uv run python scripts/run_demo.py         # 離線 Demo：模擬資料跑完 4 個工具並產出報告（免 token、免網路）
 uv run pytest                             # 執行測試（不需網路）
 uv run ruff check .                       # Lint
-uv run python scripts/fetch_data.py       # 抓取真實財報（需網路；token 選填）
+uv run python scripts/fetch_data.py       # 抓取真實財報（需網路；token 選填），並用隔年報表修正追溯重編
+uv run python scripts/fetch_data.py --restatement-only   # 不重抓 FinMind，只對既有資料庫套用追溯重編修正
 uv run python scripts/validate_flags.py   # 重跑驗證，輸出 docs/validation.md
 uv run finstat-agent-server               # 啟動 MCP Server（stdio）
 ```
@@ -137,6 +138,7 @@ FinMind token 為選填（可提高請求額度），請放在環境變數 `FINM
 | 綜合損益表 | 單季 | 單季 |
 | 資產負債表 | 期末餘額 | 期末餘額（不存 `*_per` 百分比欄位） |
 | 現金流量表 | **年度累計** | **拆成單季**（保留原始累計值於 `value_ytd`）；同年度上一季缺資料時記為 NULL，不猜測 |
+| 損益表追溯重編 | 前三季是各季公告當時的數字，第 4 季是「全年 − 前三季」推得，公司隔年重編時第 4 季會失真 | 用公開資訊觀測站隔年第 1～3 季報表的前一年比較欄修正；修正前後的數字記在 `restatement_log`，對不上當期數字時不修正（見 [design.md](docs/design.md) 6.4） |
 | 股價 | 每日 | 季末當天或之前最後一個交易日的收盤價（Altman Z-Score 用） |
 | 已發行股數 | 每日 | 季末當天或之前最後一筆 `NumberOfSharesIssued`，不假設每股面額 10 元 |
 
@@ -149,6 +151,7 @@ FinMind token 為選填（可提高請求額度），請放在環境變數 `FINM
 - **不構成投資建議**。
 - **同業樣本小**：目前 3 個同業群組、每組 3 家，也就是本公司加 2 家同業；「1／2 家也亮燈」就會判為產業共同因素，報告會加註。
 - **模型口徑有取捨**：Beneish 用 5 變數版（FinMind 沒有推銷、管理費用細項）；其門檻 −2.22／−1.78 的出處來自二手整理，尚未核對原始論文。Altman 用 1968 原始版，只適用於製造業。DIO／DSO 用平均餘額，營收驟降時會高估天數，報告會加註對照期末餘額。
+- **追溯重編只修到損益表**：用隔年報表比較欄修正單季損益；資產負債表的重編、每股盈餘不修正；最新一年的第 4 季在隔年報表出來前無法驗證（抓取摘要會提醒）。9 家公司中只有瑞儀 2025 年度需要修正（本期淨利 Q4 少了 138,763 千元，對評分沒有影響）。
 - **模擬資料的偵測率不能直接推論到真實世界**。
 
 ## 文件
@@ -170,7 +173,7 @@ FinMind token 為選填（可提高請求額度），請放在環境變數 `FINM
 
 - [x] 離線一鍵 Demo 腳本（使用模擬資料，不需 token 與網路）
 - [x] CI（測試＋lint）與端到端測試
-- [ ] data-check 第二批抽樣核對
+- [x] data-check 第二批抽樣核對（2026/12/30 以官方 API 重新覆核，第 16～18 項補上外部資料）
 - [ ] 實務使用者（事務所、內部稽核）回饋與迭代
 - [ ] 批次篩選：一次輸入多家公司，依紅旗分數排序
 - [ ] Excel 匯出
@@ -184,7 +187,7 @@ Peer comparison distinguishes industry-wide movements from company-specific anom
 
 - 4 MCP tools: financial query, red-flag scoring (6 weighted indicators incl. Beneish M-Score and Altman Z-Score), peer comparison, report drafting.
 - Data: FinMind / MOPS public filings, 9 companies in 3 peer groups, 2016Q1–2026Q3.
-- Validation: 193 automated tests (95% coverage); simulated companies with planted anomalies (30 seeds × 11 scenarios; 7 of 8 anomaly types detected in 100% of seeds, the 8th in 87%); 288 company-quarter backtest on real data.
+- Validation: 229 automated tests (94% coverage); simulated companies with planted anomalies (30 seeds × 11 scenarios; 7 of 8 anomaly types detected in 100% of seeds, the 8th in 87%); 288 company-quarter backtest on real data.
 - Limitations: public data only; scores rank audit priority and are not fraud conclusions; not investment advice; reports are drafts for human review.
 
 ## 專案結構

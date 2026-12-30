@@ -32,6 +32,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from .restatement import MopsClient, apply_restatements, init_restatement_tables
+
 STATEMENT_DATASETS: dict[str, str] = {
     "IS": "TaiwanStockFinancialStatements",  # 綜合損益表（單季）
     "BS": "TaiwanStockBalanceSheet",  # 資產負債表（期末餘額）
@@ -419,6 +421,7 @@ def init_db(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(SCHEMA_SQL)
     # 舊版資料庫沒有股數欄位：補上（新建的資料表已包含，這行不會有作用）
     con.execute("ALTER TABLE quarter_prices ADD COLUMN IF NOT EXISTS shares_issued DOUBLE")
+    init_restatement_tables(con)
     con.execute(VIEWS_SQL)
 
 
@@ -747,6 +750,35 @@ def fetch_and_store_company(
     return summary
 
 
+def restate_existing_database(
+    con: duckdb.DuckDBPyConnection,
+    mops: MopsClient,
+    stock_ids: Iterable[str],
+    lineage: Iterable[Any] = (),
+    from_year: int = 2016,
+    tolerance: float = 1000.0,
+    fetched_at: datetime | None = None,
+) -> dict[str, list[str]]:
+    """不重抓 FinMind，直接對資料庫裡既有的損益表套用追溯重編修正，並重建代號沿革資料。
+
+    可重複執行：已修正的數字會以 restatement_log 裡的原始值為基準重算，結果一致。
+    """
+    fetched_at = fetched_at or datetime.now().replace(microsecond=0)
+    lineage = list(lineage)
+    stock_ids = list(dict.fromkeys(stock_ids))
+    init_db(con)
+    successors = {link.predecessor_id: link.successor_id for link in lineage}
+    notes = apply_restatements(con, mops, stock_ids, successors, from_year, tolerance, fetched_at)
+    for link in lineage:
+        if link.successor_id in notes:
+            notes[link.successor_id].extend(
+                build_lineage_items(
+                    con, link.successor_id, link.predecessor_id, date.fromisoformat(link.effective_date), fetched_at
+                )
+            )
+    return notes
+
+
 def fetch_all(
     con: duckdb.DuckDBPyConnection,
     client: FinMindClient,
@@ -755,8 +787,15 @@ def fetch_all(
     peer_groups: Mapping[str, Iterable[str]],
     fetched_at: datetime | None = None,
     lineage: Iterable[Any] = (),
+    mops: MopsClient | None = None,
+    restatement_from_year: int = 2016,
+    restatement_tolerance: float = 1000.0,
 ) -> tuple[list[FetchSummary], list[str]]:
-    """抓取公司基本資料與多家公司財報，並重建代號沿革資料。回傳（各公司摘要, 全域錯誤）。"""
+    """抓取公司基本資料與多家公司財報，並重建代號沿革資料。回傳（各公司摘要, 全域錯誤）。
+
+    有提供 ``mops`` 時，會在建立沿革資料之前，用隔年報表的比較欄修正追溯重編造成的單季損益不一致
+    （見 restatement.py）。沒提供時維持 FinMind 的原始數字。
+    """
     fetched_at = fetched_at or datetime.now().replace(microsecond=0)
     lineage = list(lineage)
     stock_ids = list(dict.fromkeys(stock_ids))
@@ -781,6 +820,13 @@ def fetch_all(
 
     summaries = [fetch_and_store_company(con, client, sid, start_date, fetched_at) for sid in stock_ids]
     by_id = {s.stock_id: s for s in summaries}
+    if mops is not None:
+        successors = {link.predecessor_id: link.successor_id for link in lineage}
+        notes = apply_restatements(
+            con, mops, stock_ids, successors, restatement_from_year, restatement_tolerance, fetched_at
+        )
+        for sid, messages in notes.items():
+            by_id[sid].issues.extend(messages)
     for link in lineage:
         if link.successor_id not in by_id:
             continue

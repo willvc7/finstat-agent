@@ -4,10 +4,10 @@
 
 | 項目 | 內容 |
 |---|---|
-| 報告編號 | RPT-20261209095850-d4fb |
+| 報告編號 | RPT-20261222194059-cdd2 |
 | 受查公司 | 瑞儀（6176），上市、背光模組 |
 | 分析基準季 | 2026-09-30 |
-| 產生時間 | 2026-12-09 09:58:50 |
+| 產生時間 | 2026-12-22 19:40:59 |
 | 產生者 | 財報異常分析 Agent（草稿） |
 
 ## 1. 摘要
@@ -47,7 +47,7 @@
 ### 綜合量化模型
 
 - Beneish M（5 變數版）：-2.86；分項 DSRI 1.07, GMI 0.98, AQI 1.12, SGI 0.89, DEPI 1.31 [S1]
-- Altman Z（1968 製造業版）：2.55；分項 X1 0.305, X2 0.451, X3 0.079, X4 1.001, X5 0.687；市值 318.1 億元（已發行股數（FinMind NumberOfSharesIssued）） [S1]
+- Altman Z（1968 製造業版）：2.55；分項 X1 0.305, X2 0.451, X3 0.081, X4 1.001, X5 0.687；市值 318.1 億元（已發行股數（FinMind NumberOfSharesIssued）） [S1]
 
 ## 4. 同業比較判讀
 
@@ -93,7 +93,7 @@
 | 毛利率（單季） | % | 21.1 | 22.4 | 21.4 | 21.4 |
 | 存貨週轉天數 DIO | 天 | 23.1 | 24.1 | 23.4 | 23.6 |
 | 應收帳款週轉天數 DSO | 天 | 78.4 | 76.4 | 82.4 | 78.0 |
-| 應計比率（近 4 季） | % | -1.6 | 2.5 | 3.0 | 0.8 |
+| 應計比率（近 4 季） | % | -1.6 | 2.6 | 3.2 | 1.0 |
 | （其他應收款＋預付款項＋其他流動資產）÷ 總資產 | % | 4.7 | 7.0 | 5.7 | 6.2 |
 | 自由現金流（近 4 季） | 千元 | 3,014,792 | 620,587 | -731,457 | -814,861 |
 
@@ -118,6 +118,6 @@
 
 | 標記 | 工具 | result_id | 產生時間 | 原始資料 |
 |---|---|---|---|---|
-| S1 | detect_red_flags | `detect_red_flags-20261209095849-46f0d1` | 2026-12-09T09:58:49 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=database, table=analysis_items, key=3718, purpose=同業 DIO（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業 DIO（背光模組） |
-| S2 | analyze_peers | `analyze_peers-20261209095850-34f9cc` | 2026-12-09T09:58:50 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=database, table=analysis_items, key=3718, purpose=同業（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業（背光模組） |
-| S3 | query_financials | `query_financials-20261209095850-d864da` | 2026-12-09T09:58:50 | type=database, table=analysis_items, key=6176, periods=2024-12-31~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07 |
+| S1 | detect_red_flags | `detect_red_flags-20261222194058-cff629` | 2026-12-22T19:40:58 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31；type=database, table=analysis_items, key=3718, purpose=同業 DIO（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業 DIO（背光模組） |
+| S2 | analyze_peers | `analyze_peers-20261222194059-02510f` | 2026-12-22T19:40:59 | type=database, table=analysis_items, key=6176, periods=~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31；type=database, table=analysis_items, key=3718, purpose=同業（背光模組）；type=database, table=analysis_items, key=6120, purpose=同業（背光模組） |
+| S3 | query_financials | `query_financials-20261222194059-5acb0b` | 2026-12-22T19:40:59 | type=database, table=analysis_items, key=6176, periods=2024-12-31~2026-09-30, source_stock_ids=['6176']；type=api, provider=FinMind（公開資訊觀測站資料）, fetched_at=2026-12-08 15:13:07；type=api, provider=公開資訊觀測站（隔年報表比較欄，追溯重編修正）, items=28, corrected_periods=2025-03-31~2025-12-31 |

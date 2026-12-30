@@ -57,6 +57,18 @@ class DataSourceSettings:
 
 
 @dataclass(frozen=True)
+class RestatementSettings:
+    """用隔年報表比較欄修正追溯重編（公開資訊觀測站；見 restatement.py）。"""
+
+    enabled: bool = True
+    base_url: str = "https://mops.twse.com.tw/mops/api/t164sb04"
+    from_year: int = 2016
+    timeout_seconds: float = 30.0
+    min_interval_seconds: float = 1.5
+    tolerance_ntd: float = 1000.0  # 差異在此金額（元）以內視為四捨五入誤差
+
+
+@dataclass(frozen=True)
 class QuerySettings:
     stock_id_pattern: str
 
@@ -130,6 +142,7 @@ class Settings:
     red_flags: RedFlagSettings
     lineage: tuple[Lineage, ...] = ()
     peer_analysis: PeerAnalysisSettings = PeerAnalysisSettings()
+    restatement: RestatementSettings = RestatementSettings()
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def fetch_stock_ids(self) -> tuple[str, ...]:
@@ -283,6 +296,15 @@ def load_settings(config_path: Path | str | None = None, root: Path | None = Non
             relative_gap=float(pa.get("relative_gap", 0.20)),
             margin_gap_pp=float(pa.get("margin_gap_pp", 5.0)),
         )
+        rs = raw.get("restatement") or {}
+        restatement = RestatementSettings(
+            enabled=bool(rs.get("enabled", True)),
+            base_url=str(rs.get("base_url", RestatementSettings.base_url)),
+            from_year=int(rs.get("from_year", RestatementSettings.from_year)),
+            timeout_seconds=float(rs.get("timeout_seconds", RestatementSettings.timeout_seconds)),
+            min_interval_seconds=float(rs.get("min_interval_seconds", RestatementSettings.min_interval_seconds)),
+            tolerance_ntd=float(rs.get("tolerance_ntd", RestatementSettings.tolerance_ntd)),
+        )
     except KeyError as exc:
         raise ValueError(f"設定檔 {config_path} 缺少必要欄位：{exc.args[0]}") from exc
     except (TypeError, ValueError) as exc:
@@ -295,6 +317,10 @@ def load_settings(config_path: Path | str | None = None, root: Path | None = Non
         raise ValueError("data_source.timeout_seconds 必須大於 0。")
     if data_source.min_interval_seconds < 0:
         raise ValueError("data_source.min_interval_seconds 不可為負值。")
+    if restatement.timeout_seconds <= 0 or restatement.min_interval_seconds < 0 or restatement.tolerance_ntd < 0:
+        raise ValueError("restatement.timeout_seconds 必須大於 0，min_interval_seconds 與 tolerance_ntd 不可為負值。")
+    if not 2010 <= restatement.from_year <= 2100:
+        raise ValueError("restatement.from_year 需為合理的西元年。")
 
     try:
         stock_re = re.compile(query.stock_id_pattern)
@@ -350,5 +376,6 @@ def load_settings(config_path: Path | str | None = None, root: Path | None = Non
         red_flags=red_flags,
         lineage=lineage,
         peer_analysis=peer_analysis,
+        restatement=restatement,
         raw=raw,
     )

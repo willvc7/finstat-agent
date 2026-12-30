@@ -95,13 +95,33 @@ def sources_for(con: duckdb.DuckDBPyConnection, stock_id: str, periods: str) -> 
         "SELECT DISTINCT source_stock_id FROM analysis_items WHERE stock_id = ?", [stock_id]
     ).fetchall()
     fetched_at = con.execute("SELECT max(fetched_at) FROM analysis_items WHERE stock_id = ?", [stock_id]).fetchone()[0]
-    return [
+    source_ids = sorted(r[0] for r in source_rows)
+    sources: list[dict[str, Any]] = [
         {
             "type": "database",
             "table": "analysis_items",
             "key": stock_id,
             "periods": periods,
-            "source_stock_ids": sorted(r[0] for r in source_rows),
+            "source_stock_ids": source_ids,
         },
         {"type": "api", "provider": "FinMind（公開資訊觀測站資料）", "fetched_at": str(fetched_at) if fetched_at else None},
     ]
+    # 有用隔年報表比較欄修正過追溯重編的數字，要在來源中說明（修正前後的數字在 restatement_log）
+    if source_ids and con.execute(
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = 'restatement_log'"
+    ).fetchone()[0]:
+        marks = ", ".join("?" for _ in source_ids)
+        n, first, last = con.execute(
+            f"SELECT count(*), min(period_end), max(period_end) FROM restatement_log WHERE stock_id IN ({marks})",  # noqa: S608
+            source_ids,
+        ).fetchone()
+        if n:
+            sources.append(
+                {
+                    "type": "api",
+                    "provider": "公開資訊觀測站（隔年報表比較欄，追溯重編修正）",
+                    "items": n,
+                    "corrected_periods": f"{first}~{last}",
+                }
+            )
+    return sources

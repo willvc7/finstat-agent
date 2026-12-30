@@ -12,6 +12,16 @@ data_source:
   min_interval_seconds: 1.0             # 每次請求間隔，避免觸發額度限制（免費：每小時 300 次，帶 token 600 次）
   token_env: FINMIND_TOKEN              # token 從環境變數讀取，不寫進設定檔
 
+# 追溯重編修正：FinMind 的單季損益是各季公告當時的數字，第 4 季是「全年 − 前三季」推得，
+# 公司隔年追溯重編時會失真。這裡用公開資訊觀測站隔年報表的比較欄修正（做法與防呆見 restatement.py、docs/design.md 6.4）。
+restatement:
+  enabled: true
+  base_url: https://mops.twse.com.tw/mops/api/t164sb04
+  from_year: 2016                       # 修正的起始年度（需有隔年報表）
+  timeout_seconds: 30
+  min_interval_seconds: 1.5             # 每次請求間隔；報表回應會快取在資料庫，重跑不會再請求
+  tolerance_ntd: 1000                   # 差異在 1 千元內視為四捨五入誤差
+
 query:
   stock_id_pattern: '^\d{4}$'           # 台灣上市櫃公司代號
 

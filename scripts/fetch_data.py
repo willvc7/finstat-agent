@@ -21,7 +21,8 @@ import duckdb
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from finstat_agent.common.config import load_settings  # noqa: E402
-from finstat_agent.data_source import FinMindClient, fetch_all  # noqa: E402
+from finstat_agent.data_source import FinMindClient, fetch_all, restate_existing_database  # noqa: E402
+from finstat_agent.restatement import MopsClient  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -34,6 +35,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stocks", nargs="+", help="公司代號；省略時抓設定檔中所有同業群組公司")
     parser.add_argument("--start-date", default=settings.data_source.start_date, help="起始日（會調整到該年 1 月 1 日）")
     parser.add_argument("--db", type=Path, default=settings.database, help="資料庫路徑")
+    parser.add_argument(
+        "--no-restatement",
+        action="store_true",
+        help="不用隔年報表修正追溯重編（只用 FinMind 原始數字；預設會修正，需連線公開資訊觀測站）",
+    )
+    parser.add_argument(
+        "--restatement-only",
+        action="store_true",
+        help="不重抓 FinMind，只對資料庫既有的損益表套用追溯重編修正（可重複執行）",
+    )
     args = parser.parse_args(argv)
 
     stock_ids = args.stocks or list(settings.fetch_stock_ids())
@@ -52,14 +63,45 @@ def main(argv: list[str] | None = None) -> int:
         min_interval=settings.data_source.min_interval_seconds,
     )
 
+    rs = settings.restatement
+    mops = None
+    if (rs.enabled and not args.no_restatement) or args.restatement_only:
+        mops = MopsClient(rs.base_url, timeout=rs.timeout_seconds, min_interval=rs.min_interval_seconds)
+
+    if args.restatement_only:
+        if not args.db.exists():
+            parser.error(f"找不到資料庫 {args.db}，請先不帶 --restatement-only 執行一次完整抓取")
+        print(f"對 {len(stock_ids)} 家公司套用追溯重編修正（不重抓 FinMind）")
+        with duckdb.connect(str(args.db)) as con:
+            notes = restate_existing_database(
+                con, mops, stock_ids, settings.lineage, rs.from_year, rs.tolerance_ntd
+            )
+        print(f"\n公開資訊觀測站請求 {mops.calls} 次，資料庫：{settings.relpath(args.db)}\n")
+        for sid, messages in notes.items():
+            print(f"{sid}")
+            for m in messages or ["沒有需要修正或提醒的項目"]:
+                print(f"    · {m}")
+        return 0
+
     args.db.parent.mkdir(parents=True, exist_ok=True)
     print(f"抓取 {len(stock_ids)} 家公司，起始 {args.start_date[:4]}-01-01，{'有' if token else '未設定'} token")
+    if mops is not None:
+        print("追溯重編修正：開啟（首次執行要向公開資訊觀測站查詢隔年報表，會花幾分鐘；結果快取在資料庫）")
     with duckdb.connect(str(args.db)) as con:
         summaries, global_errors = fetch_all(
-            con, client, stock_ids, args.start_date, settings.peers.groups, lineage=settings.lineage
+            con,
+            client,
+            stock_ids,
+            args.start_date,
+            settings.peers.groups,
+            lineage=settings.lineage,
+            mops=mops,
+            restatement_from_year=rs.from_year,
+            restatement_tolerance=rs.tolerance_ntd,
         )
 
-    print(f"\n共呼叫 API {client.calls} 次，資料庫：{settings.relpath(args.db)}\n")
+    mops_calls = f"，公開資訊觀測站 {mops.calls} 次" if mops is not None else ""
+    print(f"\n共呼叫 FinMind API {client.calls} 次{mops_calls}，資料庫：{settings.relpath(args.db)}\n")
     for e in global_errors:
         print(f"⚠ {e}")
     for s in summaries:
