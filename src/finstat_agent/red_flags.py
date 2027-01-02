@@ -284,7 +284,7 @@ def beneish(wide: pd.DataFrame, at: pd.Timestamp) -> dict[str, Any]:
     receivables = _sum_detail(wide, TRADE_RECEIVABLE_ITEMS).where(_col(wide, "AccountsReceivableNet").notna())
     hard = _col(wide, "CurrentAssets") + _col(wide, "PropertyPlantAndEquipment") + _col(wide, "RightOfUseAsset", True)
     soft_share = 1 - hard / _col(wide, "TotalAssets")
-    # DEPI 資產基礎：折舊費用含使用權資產折舊（使用者 2026/12/08 確認），分母同步加入使用權資產
+    # DEPI 資產基礎：折舊費用含使用權資產折舊（2026/12/08 確認），分母同步加入使用權資產
     ppe = _col(wide, "PropertyPlantAndEquipment") + _col(wide, "RightOfUseAsset", True)
 
     s1, s0 = _at(rev_ttm, at), _num(_lag(rev_ttm, 4).get(at))

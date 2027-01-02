@@ -9,7 +9,7 @@ data_source:
   base_url: https://api.finmindtrade.com/api/v4/data
   start_date: "2016-01-01"              # 抓取起始日；資產負債表最早約 2011 年
   timeout_seconds: 30
-  min_interval_seconds: 1.0             # 每次請求間隔，避免觸發額度限制（免費：每小時 300 次，帶 token 600 次）
+  min_interval_seconds: 1.0             # 每次請求間隔，避免觸發額度限制
   token_env: FINMIND_TOKEN              # token 從環境變數讀取，不寫進設定檔
 
 # 追溯重編修正：FinMind 的單季損益是各季公告當時的數字，第 4 季是「全年 − 前三季」推得，

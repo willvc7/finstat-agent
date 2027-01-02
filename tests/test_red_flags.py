@@ -301,7 +301,7 @@ def test_server_registers_both_tools():
     assert "不代表舞弊" in mcp.instructions
 
 
-# --- 紅燈保底規則（使用者 2026/12/08 決定：任一紅燈至少列為關注）--------------------
+# --- 紅燈保底規則（2026/12/08 決定：任一紅燈至少列為關注）--------------------
 
 
 @pytest.mark.parametrize("sid", ["9003", "9004", "9005"])
@@ -340,7 +340,7 @@ def test_config_rejects_unknown_floor(tmp_path):
         load_settings(path, root=tmp_path)
 
 
-# --- 保底規則排除指標 6（使用者 2026/12/08 決定）------------------------------------
+# --- 保底規則排除指標 6（2026/12/08 決定）------------------------------------
 
 
 def test_default_floor_excludes_models(cfg):
@@ -375,7 +375,7 @@ def test_config_rejects_unknown_floor_exclusion(tmp_path):
         load_settings(path, root=tmp_path)
 
 
-# --- 第三方建議採納（2026/12/08）---------------------------------------------------
+# --- 覆核後修正（2026/12/08）---------------------------------------------------
 
 
 def _reclass_frame(**last):
@@ -419,7 +419,7 @@ def test_small_peer_sample_note(sim, cfg):
     assert not any("同業樣本偏少" in a for a in large["annotations"])
 
 
-# --- 第三方建議採納（2026/12/30）---------------------------------------------------
+# --- 覆核後修正（2026/12/30）---------------------------------------------------
 
 
 @pytest.mark.parametrize("item", ["NetIncomeAttributableToOwnersOfParent", "IncomeAfterTaxes"])
