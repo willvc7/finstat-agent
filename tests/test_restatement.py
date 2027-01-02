@@ -170,6 +170,20 @@ def test_parse_reads_columns_by_title_not_position():
     assert q3.ytds[2026][rev] == 34_411_389 * K
 
 
+def _cumulative_only(payload: dict) -> dict:
+    """只留累計欄的第 1 季報表（多數年度的實際版面）。"""
+    titles = payload["titles"]
+    keep = [k for k, title in enumerate(titles[1:]) if "01月01日" in title["main"]]
+    rows = [[r[0], *(c for k in keep for c in r[1 + 2 * k : 3 + 2 * k])] for r in payload["reportList"]]
+    return {**payload, "titles": [titles[0], *(titles[1 + k] for k in keep)], "reportList": rows}
+
+
+def test_parse_q1_report_with_only_cumulative_columns_fills_singles():
+    q1 = parse_income_report(_cumulative_only(six_reports()[1]), 2026, 1)
+    ni = normalize_label(ITEM_LABELS["IncomeAfterTaxes"])
+    assert q1.singles[2025][ni] == 1_023_579 * K
+
+
 def test_parse_header_rows_do_not_override_detail_rows():
     label = ITEM_LABELS["OTHNOE"]
     payload = report_payload(3, {label: (71_439, 117_650, 202_389, 154_598)})
@@ -542,3 +556,28 @@ def test_restate_existing_database_rebuilds_lineage_items(tmp_path):
         ).fetchone()
     assert q4[0] == 1_053_496 * K  # 沿革資料（分析用）已用修正後的數字
     assert "3718" in notes
+
+
+def test_apply_with_cumulative_only_q1_report_still_corrects(tmp_path):
+    fake = full_fake()
+    fake.reports[("6176", 115, 1)] = _cumulative_only(fake.reports[("6176", 115, 1)])
+    with make_db(tmp_path) as con:
+        apply_restatements(con, client_for(fake), ["6176"], fetched_at=NOW)
+        assert ni_values(con) == [1_023_579, 787_221, 1_479_125, 1_053_496]
+
+
+@pytest.mark.parametrize(("exclude", "expected"), [((), True), (("GrossProfit",), False)])
+def test_restate_year_keeps_linked_items_together(exclude, expected):
+    label = normalize_label(ITEM_LABELS["OperatingExpenses"])
+    reports = _parsed()
+    for season, report in reports.items():
+        report.singles[2025][label] = 90 * K * 1000
+        if season == 3:
+            report.ytds[2025][label] = 270 * K * 1000
+    original = _original() | {
+        (date(2025, m, d), "OperatingExpenses"): 100 * K * 1000
+        for m, d in ((3, 31), (6, 30), (9, 30), (12, 31))
+    }
+    out = restate_year(2025, original, reports, tolerance=K, exclude=exclude)
+    assert any(item == "OperatingExpenses" for _, item in out.overrides) is expected
+    assert any(item == "IncomeAfterTaxes" for _, item in out.overrides)  # 淨利不受影響

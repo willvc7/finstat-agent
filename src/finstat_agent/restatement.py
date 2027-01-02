@@ -208,6 +208,10 @@ def parse_income_report(result: Mapping[str, Any], year: int, season: int) -> Pa
                 continue  # 空白欄（科目標題列）不覆蓋同名的明細列
             target = parsed.singles if kind == "single" else parsed.ytds
             target.setdefault(col_year, {})[label] = value
+    # 第 1 季的累計數就是單季數；多數年度的第 1 季報表只有累計欄，不補上會讓整年比對不到
+    if season == 1:
+        for col_year, values in parsed.ytds.items():
+            parsed.singles[col_year] = {**values, **parsed.singles.get(col_year, {})}
     return parsed
 
 
@@ -252,6 +256,13 @@ class YearRestatement:
     note: str = ""  # 有修正時的說明
 
 
+# 彼此有加減關係的科目：只改其中一部分，毛利、營業利益就和費用對不起來，所以要改就整組改
+LINKED_ITEMS = frozenset({
+    "CostOfGoodsSold", "GrossProfit", "OperatingExpenses", "OTHNOE",
+    "OperatingIncome", "TotalNonoperatingIncomeAndExpense",
+})
+
+
 QUARTER_ENDS = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
 
 
@@ -275,6 +286,8 @@ def restate_year(
     out = YearRestatement(year=year)
     q3 = reports.get(3)
     skipped = set(exclude)
+    unusable = set(skipped)  # 不信任或合計不符的科目
+    compared = 0
     for item, label in ITEM_LABELS.items():
         if item in skipped:
             continue
@@ -286,8 +299,10 @@ def restate_year(
         ytd9 = q3.ytds.get(year, {}).get(label) if q3 else None
         if any(v is None for v in singles) or ytd9 is None:
             continue  # 這個科目在隔年報表沒有對應的比較欄
+        compared += 1
         if abs(sum(singles) - ytd9) > tolerance * 3:
             out.issues.append(f"{item}：重編後前三季單季合計與累計數不符，未修正")
+            unusable.add(item)
             continue
         annual = sum(orig)  # FinMind 的第 4 季＝全年 − 原始前三季，所以四季合計就是年報的全年數
         restated = [*singles, annual - ytd9]
@@ -298,6 +313,14 @@ def restate_year(
         for q, (before, after) in enumerate(zip(orig, restated, strict=True), start=1):
             out.overrides[(quarter_end(year, q), item)] = after
             out.originals[(quarter_end(year, q), item)] = before
+    held = {item for _, item in out.overrides if item in LINKED_ITEMS} if unusable & LINKED_ITEMS else set()
+    if held:
+        out.overrides = {k: v for k, v in out.overrides.items() if k[1] not in held}
+        out.originals = {k: v for k, v in out.originals.items() if k[1] not in held}
+        out.issues.append(f"{'、'.join(sorted(held))}：和未修正的科目有加減關係，一併保留原數字")
+    # 三份報表都拿到卻一個科目都比不到，代表版面或解析有問題，不能當成「沒有重編」
+    if compared == 0 and all(s in reports for s in (1, 2, 3)) and any(original.values()):
+        out.issues.append("隔年報表沒有可比對的比較欄，本年度未檢查")
     if out.overrides:
         item = HIGHLIGHT_ITEM
         q4 = quarter_end(year, 4)

@@ -90,7 +90,7 @@ uv run python scripts/run_demo.py
 | `uv run python scripts/fetch_data.py` | 抓取真實財報並修正追溯重編 | 是 |
 | `uv run python scripts/run_demo.py --stock 6176 --source real` | 用真實財報產生報告（需先抓取） | 否 |
 | `uv run python scripts/validate_flags.py` | 重跑驗證，更新 `docs/validation.md`（需先抓取） | 否 |
-| `uv run pytest` | 執行測試（259 項） | 否 |
+| `uv run pytest` | 執行測試（263 項） | 否 |
 
 抓取財報時可設定環境變數 `FINMIND_TOKEN` 提高請求額度，不設定也能用。
 

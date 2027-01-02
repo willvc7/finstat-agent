@@ -92,7 +92,7 @@ Draft reports are saved in `outputs/reports/`, tool results in `outputs/results/
 | `uv run python scripts/fetch_data.py` | Fetches real filings and corrects restatements | Yes |
 | `uv run python scripts/run_demo.py --stock 6176 --source real` | Report from real filings (fetch first) | No |
 | `uv run python scripts/validate_flags.py` | Reruns validation and updates `docs/validation.md` (fetch first) | No |
-| `uv run pytest` | Runs the tests (259) | No |
+| `uv run pytest` | Runs the tests (263) | No |
 
 Set the environment variable `FINMIND_TOKEN` to raise the request quota when fetching; it is optional.
 
